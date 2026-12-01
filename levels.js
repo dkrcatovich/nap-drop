@@ -123,7 +123,10 @@
       M.Body.setAngularVelocity(h, -0.12);
       return 'bonk';
     }
-    if (L.moved && !onBed && h.speed < 0.05) { if (++L.rest > 90) return h.position.x < 300 ? 'wrong-way' : 'stuck'; } else L.rest = 0;
+    // Stuck = came to rest somewhere other than the bed. Standing on the beam doesn't count:
+    // the beam just isn't tilted enough yet, so the player can keep tapping.
+    const onBeam = M.Query.collides(h, [L.beam]).length > 0;
+    if (L.moved && !onBed && !onBeam && h.speed < 0.05) { if (++L.rest > 90) return h.position.x < 300 ? 'wrong-way' : 'stuck'; } else L.rest = 0;
     if (onBed && h.speed < 0.2) { if (++L.still > 40) return 'bed'; } else L.still = 0;
     return null;
   }
