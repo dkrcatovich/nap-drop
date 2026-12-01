@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><body style="margin:0">
+<!-- Renders the app icon: sleeping Hazel on her pink pillow. Open with ?size=512 and screenshot. -->
+<canvas id="c"></canvas>
+<script src="../dog-sprite.js"></script>
+<script>
+const N = +(new URLSearchParams(location.search).get('size') || 512);
+const c = document.getElementById('c'); c.width = c.height = N; const g = c.getContext('2d');
+g.scale(N / 100, N / 100);
+g.fillStyle = '#f8eddc'; g.fillRect(0, 0, 100, 100);
+g.fillStyle = '#8b939c'; g.fillRect(16, 70, 68, 22);
+g.fillStyle = '#a9b0b8'; g.fillRect(13, 68, 74, 5);
+const pg = g.createLinearGradient(0, 52, 0, 70); pg.addColorStop(0, '#ffc2dc'); pg.addColorStop(1, '#f28bb8');
+g.fillStyle = pg; g.beginPath(); g.ellipse(50, 62, 42, 10, 0, 0, Math.PI * 2); g.fill();
+const S = paintDog({ colors: { harness: '#ff3e9b', harnessDark: '#cf1f77', harnessLight: '#ff7bbb' } });
+g.save(); g.translate(48, 41); g.scale(0.85, 0.85);
+g.drawImage(S.sleep, S.X0, S.Y0, S.FW, S.FH); g.restore();
+g.fillStyle = '#6d5a8a'; g.font = 'bold 12px system-ui'; g.fillText('z', 76, 22); g.font = 'bold 9px system-ui'; g.fillText('z', 70, 30);
+</script></body></html>

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Hazel's Nap Drop</title>
+  <meta name="description" content="A physics puzzle: knock out tennis balls to tilt the beam and slide Hazel into her nap bed.">
+  <meta name="theme-color" content="#f4c6d7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Nap Drop">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="Hazel's Nap Drop game"></canvas>
+  <!-- Like Python imports, order matters: each file can use what the earlier ones defined. -->
+  <script src="vendor/matter.min.js"></script>
+  <script src="dog-sprite.js"></script>
+  <script src="levels.js"></script>
+  <script src="game.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
+    }
+  </script>
+</body>
+</html>
