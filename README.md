@@ -28,7 +28,7 @@ python3 serve.py          # then open http://localhost:8766
 | `vendor/matter.min.js` | [Matter.js](https://brm.io/matter-js/) 0.19.0, the 2D physics engine (MIT license) | like `pymunk` |
 | `levels.js` | Builds each level's bodies, plus the rules (`grip`, `judge`) | a module of factory functions |
 | `game.js` | Game loop, drawing, taps, win/miss screens | your pygame `main.py` |
-| `dog-sprite.js` | Paints Hazel. Copied unchanged from Hazel Dash's `engine/` | a shared helper module |
+| `dog-sprite.js` | Paints Hazel. Copied from Hazel Dash's `engine/`, plus a new curled-up "donut" nap pose (`paintCurl`) | a shared helper module |
 | `tools/check.js` | Headless tester: replays tap sequences with the real physics | a pytest file |
 | `tools/icon.html` | Draws the app icon | a one-off script |
 

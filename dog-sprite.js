@@ -1,6 +1,6 @@
 // Dog sprite painter, shared by every dog's game.
 // window.paintDog(look) paints a dog once at high resolution into offscreen canvases
-// (8 running frames, a jump pose, a sleep pose). Because it's pre-rendered, we can afford
+// (8 running frames, a jump pose, a sleep pose, and a curled-up 'donut' nap pose). Because it's pre-rendered, we can afford
 // lots of fine fur detail. `look` comes from the dog's config.js; see dogs/hazel/config.js.
 // Coordinates: body centre is (0, 0), the dog faces right, feet touch y = +20.
 (() => {
@@ -660,6 +660,95 @@
     return c;
   }
 
+
+  // Curled-up "donut" nap pose: lying on her side in a ring, head tucked, tail wrapped round her nose.
+  // Same frame and origin as the other poses, with the bottom of the curl on the feet line (y = +20).
+  function paintCurl() {
+    const [c, g] = makeCanvas();
+    const rand = rng(23);
+
+    // body mound
+    const body = new Path2D();
+    body.moveTo(-24, 20);
+    body.bezierCurveTo(-31, 10, -24, -7, -6, -7.5);
+    body.bezierCurveTo(8, -8, 17, 0, 18, 9);
+    body.bezierCurveTo(18.5, 14, 18, 18, 16, 20);
+    body.closePath();
+    const bg = g.createLinearGradient(0, -4, 0, 20);
+    bg.addColorStop(0, COL.furMid); bg.addColorStop(0.35, COL.fur); bg.addColorStop(1, COL.furShade);
+    g.fillStyle = bg; g.fill(body);
+    g.save(); g.clip(body);
+    furStrokes(g, rand, 260, -30, 20, -5, 20, (x, y) => Math.atan2(y - 14, x + 4) + Math.PI / 2,
+      (x, y, r) => pick(r, y < 4 ? [COL.furMid, COL.furDark, COL.fur] : [COL.fur, COL.furLight, COL.furMid]), [1.4, 3], 0.55);
+    // haunch: the back leg folded against her side
+    g.fillStyle = COL.furLight; g.globalAlpha = 0.55;
+    g.beginPath(); g.ellipse(-14, 11, 10, 8, -0.2, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+    g.strokeStyle = COL.furDark; g.lineWidth = 0.7;
+    g.beginPath(); g.ellipse(-14, 11, 10, 8, -0.2, Math.PI * 0.95, Math.PI * 1.9); g.stroke();
+    furStrokes(g, rand, 60, -24, -4, 3, 19, (x, y) => Math.atan2(y - 11, x + 14) + Math.PI / 2,
+      (x, y, r) => pick(r, [COL.furLight, COL.furCream, COL.fur]), [1.2, 2.4], 0.5);
+    // harness: a pink saddle over her shoulders
+    const vest = new Path2D();
+    vest.moveTo(0, -6); vest.bezierCurveTo(7, -6, 12, -2, 14, 4);
+    vest.bezierCurveTo(13, 10, 11, 15, 9, 20); vest.lineTo(0, 20);
+    vest.bezierCurveTo(1, 12, 0, 4, -3, -6); vest.closePath();
+    const vg = g.createLinearGradient(0, -6, 0, 20);
+    vg.addColorStop(0, COL.harnessLight); vg.addColorStop(0.3, COL.harness); vg.addColorStop(1, COL.harnessDark);
+    g.fillStyle = vg; g.fill(vest);
+    g.save(); g.clip(vest);
+    g.fillStyle = COL.harnessDark; g.globalAlpha = 0.4;
+    for (let y = -6; y < 20; y += 1.4) for (let x = -3; x < 15; x += 1.4) {
+      g.beginPath(); g.arc(x + (Math.round(y / 1.4) % 2 ? 0.7 : 0), y, 0.32, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = 1; g.restore();
+    g.strokeStyle = COL.harnessDark; g.lineWidth = 1.1; g.stroke(vest);
+    g.restore();
+    // scruffy outline along her back
+    const back = [];
+    for (let t = 0; t <= 1; t += 0.06) {
+      const x = -25 + t * 41, y = -7.5 + Math.pow((x + 6) / 20, 2) * 10;
+      if (x < 0 || x > 13) back.push([x, Math.min(y, 14)]);
+    }
+    tufts(g, rand, back, -Math.PI / 2 - 0.5, [1.2, 2.8], [COL.furMid, COL.furDark, COL.fur]);
+
+    // front paws peeking out under her chin
+    g.fillStyle = COL.paw;
+    g.beginPath(); g.ellipse(25, 18.6, 3.2, 1.8, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(20, 19, 3, 1.7, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = COL.pawShade; g.lineWidth = 0.4;
+    g.beginPath(); g.moveTo(26, 17.4); g.lineTo(26.2, 19.6); g.stroke();
+
+    // head, tucked down and resting with eyes closed (reuses the normal head drawing)
+    g.save();
+    g.translate(13, 9); g.rotate(0.55); g.scale(0.95, 0.95); g.translate(-23, 22);
+    head(g, rand, true, 0.2);
+    g.restore();
+
+    // tail wraps round the front and over the tip of her nose
+    const tailPts = [];
+    const P = [[-25, 16], [-12, 25.5], [22, 25.5], [31, 14]];   // cubic curve under and round the front
+    for (let t = 0; t <= 1.0001; t += 0.04) {
+      const u = 1 - t;
+      tailPts.push([0, 1].map((k) => u * u * u * P[0][k] + 3 * u * u * t * P[1][k] + 3 * u * t * t * P[2][k] + t * t * t * P[3][k]));
+    }
+    tailPts.push([30, 10], [28, 7.5]);                     // tip curls up over her nose
+    const n = tailPts.length;
+    for (let i = 1; i < n; i++) {
+      const t = i / (n - 1);
+      g.strokeStyle = t > 0.85 ? COL.furMid : COL.fur;
+      g.lineWidth = 5.5 - t * 2.5;
+      g.beginPath(); g.moveTo(...tailPts[i - 1]); g.lineTo(...tailPts[i]); g.stroke();
+    }
+    g.strokeStyle = COL.furLight; g.lineWidth = 1.2; g.globalAlpha = 0.7;
+    g.beginPath(); tailPts.slice(3, n - 4).forEach(([x, y], i) => (i ? g.lineTo(x, y - 1.2) : g.moveTo(x, y - 1.2))); g.stroke();
+    g.globalAlpha = 1;
+    tufts(g, rand, tailPts.slice(2), Math.PI / 2 + 0.3, [1, 2.2], [COL.fur, COL.furMid]);
+    tufts(g, rand, tailPts.slice(4, n - 2), -Math.PI / 2 + 0.3, [0.8, 2], [COL.furLight, COL.fur]);
+    tufts(g, rand, tailPts.slice(-3), -0.9, [1.6, 3.2], [COL.furMid, COL.furDark, COL.fur]);
+    return c;
+  }
+
   function paintDog(look = {}) {
     COL = Object.assign({}, DEFAULT_COL, look.colors || {});
     LOOK = Object.assign({}, DEFAULT_LOOK, look, {
@@ -680,7 +769,9 @@
     const jump = paint({ nf: [1.0, -0.35], ff: [0.85, -0.5], nb: [-0.7, -0.1], fb: [-0.55, -0.25] }, { seed: 11, wag: -1, earLift: -0.5 });
     const sleep = paint({ nf: [1.2, -1.9], ff: [1.0, -1.8], nb: [0.9, -1.6], fb: [0.8, -1.5] }, { seed: 11, sleeping: true });
 
-    return { run, jump, sleep, X0, Y0, FW, FH };
+    const curl = paintCurl();
+
+    return { run, jump, sleep, curl, X0, Y0, FW, FH };
   }
 
   window.paintDog = paintDog;

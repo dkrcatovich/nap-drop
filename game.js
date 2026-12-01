@@ -114,14 +114,14 @@
   // Buttons are plain rectangles in world units; `hit` checks if a tap landed inside one.
   const hit = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const RESET_BTN = { x: W - 64, y: 14, w: 50, h: 50 };
-  const OVERLAY_BTN = { x: W / 2 - 110, y: 360, w: 220, h: 60 };
+  const OVERLAY_BTN = { x: W / 2 - 110, y: 270, w: 220, h: 60 };
 
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const p = toWorld(e.clientX, e.clientY);
     if (hit(RESET_BTN, p)) { startLevel(G.index); return; }
     if (G.phase !== 'play') {
-      if (G.phaseT > 80 && hit(OVERLAY_BTN, p)) startLevel(G.index);
+      if (G.phaseT > 95 && hit(OVERLAY_BTN, p)) startLevel(G.index);
       return;
     }
     // Find the closest ball within a finger-friendly distance.
@@ -262,7 +262,7 @@
   function drawHazel() {
     const h = G.L.hazel;
     let img;
-    if (G.phase === 'won') img = SPRITE.sleep;
+    if (G.phase === 'won') img = SPRITE.curl;   // curled up like a donut
     else if (h.speed > 0.6) img = SPRITE.jump;
     else img = SPRITE.run[0];
     ctx.save();
@@ -315,21 +315,21 @@
   }
 
   function drawOverlay() {
-    const delay = G.phase === 'won' ? 40 : 75;   // give a miss time to play out
+    const delay = G.phase === 'won' ? 90 : 75;   // give a miss time to play out
     if (G.phase === 'play' || G.phaseT < delay) return;
     const fade = Math.min(1, (G.phaseT - delay) / 20);
     ctx.globalAlpha = fade;
-    ctx.fillStyle = 'rgba(43,34,51,0.35)'; ctx.fillRect(-view.ox / view.s, -view.oy / view.s, view.cw / view.s, view.ch / view.s);
-    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 200, 150, 400, 290, 22); ctx.fill();
+    ctx.fillStyle = 'rgba(43,34,51,0.2)'; ctx.fillRect(-view.ox / view.s, -view.oy / view.s, view.cw / view.s, view.ch / view.s);
+    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 200, 60, 400, 290, 22); ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const won = G.phase === 'won';
     ctx.fillStyle = '#5a4636'; ctx.font = 'bold 34px system-ui, sans-serif';
-    ctx.fillText(won ? 'Sweet dreams, Hazel!' : 'Whoops!', W / 2, 200);
+    ctx.fillText(won ? 'Sweet dreams, Hazel!' : 'Whoops!', W / 2, 110);
     ctx.font = '600 18px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
     if (won) {
-      for (let i = 0; i < 3; i++) drawStar(W / 2 - 60 + i * 60, 265, 24, i < G.stars);
+      for (let i = 0; i < 3; i++) drawStar(W / 2 - 60 + i * 60, 175, 24, i < G.stars);
       ctx.fillStyle = '#7a6352'; ctx.font = '600 18px system-ui, sans-serif';
-      ctx.fillText(G.stars === 3 ? `Perfect! Only ${G.taps} taps.` : `${G.taps} taps. Can you do it in ${PAR}?`, W / 2, 318);
+      ctx.fillText(G.stars === 3 ? `Perfect! Only ${G.taps} taps.` : `${G.taps} taps. Can you do it in ${PAR}?`, W / 2, 228);
     } else {
       const why = {
         'bonk': ['Too steep! She crashed into the tote.', 'Try a gentler slope.'],
@@ -337,8 +337,8 @@
         'fell': ['She tumbled off before reaching her bed.', 'Try a different slope.'],
         'stuck': ['Hazel got stuck.', 'Try a different slope.'],
       }[G.missReason] || ['Hazel missed her bed.', ''];
-      ctx.fillText(why[0], W / 2, 255);
-      ctx.fillText(why[1], W / 2, 285);
+      ctx.fillText(why[0], W / 2, 165);
+      ctx.fillText(why[1], W / 2, 195);
     }
     ctx.fillStyle = '#ff3e9b'; roundRect(OVERLAY_BTN.x, OVERLAY_BTN.y, OVERLAY_BTN.w, OVERLAY_BTN.h, 30); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = 'bold 24px system-ui, sans-serif';
