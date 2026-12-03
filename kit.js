@@ -1,0 +1,318 @@
+// The building kit shared by every level, plus the game rules.
+//
+// Python analogy: this is a small library module. `makeKit(M, world)` returns an object whose
+// methods (ball, plank, string, pin, ...) create Matter.js bodies, add them to the world and
+// remember them, a bit like a builder class. `kit.done()` hands back everything game.js needs.
+// The play area is 800 wide x 600 tall (y grows downward, like most screen coordinates).
+(() => {
+  'use strict';
+  const FLOOR_Y = 560;
+  const BALL_R = 18;
+  const CAT_HAZEL = 0x0002;          // collision category for Hazel
+  const NO_HAZEL = 0xffff & ~CAT_HAZEL;
+
+  function makeKit(M, engine) {
+    const world = engine.world;
+    const L = {
+      engine,
+      parts: [],      // every drawn body except Hazel and her bed (draw order = creation order)
+      byId: {},       // parts, strings and pins by id, for tests and debugging
+      strings: [],    // ropes and bungees: { c: constraint, kind, id, cut }
+      welds: [],      // hidden glue holding a part onto another: { c, a }
+      pins: [],       // pins (pull out) and hinges (fixed): { c, kind, id, x, y }
+      gripOn: [],     // surfaces Hazel stays put on while they're nearly flat
+      bedParts: [],   // the bed and its furniture; hitting their sides counts as a bonk
+      sink: 0.93,
+    };
+    const add = (b, kind, o = {}) => {
+      b.plugin = Object.assign(b.plugin || {}, { kind, tap: !!o.tap, id: o.id, color: o.color, w: o.w, h: o.h, r: o.r });
+      if (o.ghost) b.collisionFilter.mask = NO_HAZEL;    // Hazel passes in front of it
+      M.Composite.add(world, b);
+      if (!o.hidden) L.parts.push(b);
+      if (o.id) L.byId[o.id] = b;
+      if (o.grip) L.gripOn.push(b);
+      return b;
+    };
+
+    const kit = {
+      M, L, FLOOR_Y, BALL_R,
+
+      room() {
+        add(M.Bodies.rectangle(400, FLOOR_Y + 40, 2400, 80, { isStatic: true, friction: 0.8 }), 'floor', { hidden: true, id: 'floor' });
+        add(M.Bodies.rectangle(-30, 300, 60, 1400, { isStatic: true }), 'wall', { hidden: true });
+      },
+
+      hazel(x, y, o = {}) {
+        L.hazel = M.Bodies.rectangle(x, y, 64, 38, {
+          label: 'hazel', friction: 0, frictionStatic: 0, frictionAir: o.air ?? 0.004, density: 0.0015,
+          restitution: 0.05, chamfer: { radius: 8 },
+          collisionFilter: { category: CAT_HAZEL, mask: 0xffff },
+        });
+        M.Composite.add(world, L.hazel);
+        return L.hazel;
+      },
+
+      // Gray tote with the big pink pillow, standing on a surface whose top is at `baseY`.
+      bed(x, baseY = FLOOR_Y, o = {}) {
+        const toteW = o.toteW ?? 150, toteH = o.toteH ?? 50, pillowW = o.pillowW ?? 176, pillowH = o.pillowH ?? 28;
+        L.tote = M.Bodies.rectangle(x, baseY - toteH / 2, toteW, toteH, { isStatic: true, label: 'tote', friction: 0.8 });
+        const py = baseY - toteH - pillowH / 2;
+        L.pillow = M.Bodies.rectangle(x, py, pillowW, pillowH, {
+          isStatic: true, label: 'pillow', friction: 1, frictionStatic: 5, restitution: 0, chamfer: { radius: 14 },
+        });
+        M.Composite.add(world, [L.tote, L.pillow]);
+        L.bedParts.push(L.tote, L.pillow);
+        L.bed = { x, w: pillowW, top: py - pillowH / 2 };
+      },
+
+      // ---- things to draw and knock about ----
+      ball(x, y, o = {}) {
+        return add(M.Bodies.circle(x, y, BALL_R, {
+          friction: o.friction ?? 0.9, frictionStatic: 4, restitution: o.bounce ?? 0.05, density: o.density ?? 0.002,
+          inertia: o.spin ? undefined : Infinity, isStatic: !!o.fixed, frictionAir: o.air ?? 0.01,
+        }), 'ball', { tap: o.tap ?? true, ...o, r: BALL_R });
+      },
+
+      // A pyramid of tennis balls; ids are prefix + index (0..rows-1 is the bottom row, last is the top).
+      pyramid(cx, rows, prefix) {
+        const dy = BALL_R * Math.sqrt(3);
+        let i = 0;
+        for (let r = 0; r < rows; r++) {
+          const n = rows - r;
+          for (let j = 0; j < n; j++) {
+            // The bottom row is pinned in place (like balls nestled in carpet) so the stack
+            // doesn't slowly splay apart. Knocking one out still drops everything above it.
+            kit.ball(cx + (j - (n - 1) / 2) * BALL_R * 2, FLOOR_Y - BALL_R - r * dy, { fixed: r === 0, id: prefix + i++ });
+          }
+        }
+        return FLOOR_Y - BALL_R * 2 - (rows - 1) * dy;   // y of the top of the pyramid
+      },
+
+      // Wooden plank or board. o.fixed for shelves; o.angle in degrees.
+      plank(x, y, w, h, o = {}) {
+        const b = M.Bodies.rectangle(x, y, w, h, {
+          isStatic: !!o.fixed, friction: o.friction ?? 0.6, frictionStatic: o.friction === 0 ? 0 : 0.3, density: o.density ?? 0.003,
+          restitution: 0, angle: (o.angle || 0) * Math.PI / 180, frictionAir: o.air ?? 0.01,
+          collisionFilter: { group: o.group || 0, category: 1, mask: 0xffff },
+        });
+        return add(b, o.kind || (o.fixed ? 'shelf' : 'plank'), { ...o, w, h });
+      },
+
+      // Any box-shaped object: book, books, dresser, shoebox...
+      box(kind, x, y, w, h, o = {}) {
+        const b = M.Bodies.rectangle(x, y, w, h, {
+          isStatic: !!o.fixed, friction: o.friction ?? 0.7, frictionStatic: 1, density: o.density ?? 0.002,
+          restitution: o.bounce ?? 0.05, angle: (o.angle || 0) * Math.PI / 180, frictionAir: o.air ?? 0.01,
+          chamfer: o.round ? { radius: o.round } : undefined,
+        });
+        return add(b, kind, { ...o, w, h });
+      },
+
+      // Stuffed toy (hippo or clam). Physically a rounded box; drawn with the Hazel Dash art.
+      toy(kind, x, y, o = {}) {
+        const [w, h] = kind === 'hippo' ? [40, 26] : [32, 24];
+        return kit.box(kind, x, y, w * (o.size || 1), h * (o.size || 1), { round: 8, ...o });
+      },
+
+      // Static triangle a seesaw rests on. (x, apexY) is the tip.
+      fulcrum(x, apexY, w = 60) {
+        const h = FLOOR_Y - apexY;
+        const b = M.Bodies.fromVertices(x, apexY + h * 2 / 3, [[{ x: 0, y: 0 }, { x: w / 2, y: h }, { x: -w / 2, y: h }]], { isStatic: true, friction: 0.8 });
+        M.Body.setPosition(b, { x, y: apexY + h * 2 / 3 });
+        return add(b, 'fulcrum', {});
+      },
+
+      // Static round peg on the wall; o.tap makes it removable.
+      peg(x, y, o = {}) {
+        return add(M.Bodies.circle(x, y, o.r || 7, { isStatic: true, friction: 0.5 }), 'peg', { r: o.r || 7, ...o });
+      },
+
+      // Laundry basket: an open-topped U made of three parts.
+      // o.tilt tilts the floor (degrees, right side lower); o.open leaves out the right wall.
+      basket(x, y, w, h, o = {}) {
+        const t = 8;
+        const parts = [
+          M.Bodies.rectangle(x, y + h / 2 - t / 2, w, t, { angle: (o.tilt || 0) * Math.PI / 180 }),
+          M.Bodies.rectangle(x - w / 2 + t / 2, y, t, h),
+        ];
+        if (!o.open) parts.push(M.Bodies.rectangle(x + w / 2 - t / 2, y, t, h));
+        const b = M.Body.create({ parts, friction: 0.5, frictionAir: 0.02, collisionFilter: { group: o.group || 0, category: 1, mask: 0xffff } });
+        M.Body.setDensity(b, o.density ?? 0.002);
+        if (o.upright) M.Body.setInertia(b, Infinity);   // hangs level, never tips
+        return add(b, o.kind || 'basket', { ...o, w, h });
+      },
+
+      // ---- ropes and pins ----
+      // String from a point on `body` (offset in the body's own frame) to a fixed world point,
+      // or to a point on another body (o.toBody). Cuttable unless o.cut === false.
+      string(body, offset, anchor, o = {}) {
+        const c = M.Constraint.create({
+          bodyA: body, pointA: offset,
+          bodyB: o.toBody, pointB: anchor,
+          stiffness: o.stiffness ?? 1, damping: o.damping ?? 0.02, length: o.length,
+        });
+        M.Composite.add(world, c);
+        const s = { c, kind: o.kind || 'string', id: o.id, cut: o.cut !== false, drawFrom: o.drawFrom };
+        L.strings.push(s);
+        if (o.id) L.byId[o.id] = s;
+        return s;
+      },
+      bungee(body, offset, anchor, o = {}) {
+        return kit.string(body, offset, anchor, { stiffness: 0.01, damping: 0.08, kind: 'bungee', cut: false, ...o });
+      },
+
+      // A pin through `body` at world point (x, y). Hinges stay; pins (o.pull) can be tapped out.
+      pin(body, x, y, o = {}) {
+        const c = M.Constraint.create({
+          bodyA: body, pointA: { x: x - body.position.x, y: y - body.position.y },
+          pointB: { x, y }, stiffness: 1, length: 0,
+        });
+        M.Composite.add(world, c);
+        const p = { c, kind: o.pull ? 'pin' : 'hinge', id: o.id, x, y };
+        L.pins.push(p);
+        if (o.id) L.byId[o.id] = p;
+        return p;
+      },
+
+      // Join two bodies at world point (x, y), like a hinge between them. o.pull makes it a
+      // pin that can be tapped out. Bodies in o.group (a negative number) don't collide.
+      join(a, b, x, y, o = {}) {
+        const c = M.Constraint.create({
+          bodyA: a, pointA: { x: x - a.position.x, y: y - a.position.y },
+          bodyB: b, pointB: { x: x - b.position.x, y: y - b.position.y }, stiffness: 1, length: 0,
+        });
+        M.Composite.add(world, c);
+        const p = { c, kind: o.pull ? 'pin' : 'hinge', id: o.id, x, y };
+        L.pins.push(p);
+        if (o.id) L.byId[o.id] = p;
+        return p;
+      },
+
+      // Glue `a` onto `b` (two hidden links), so it rides along without sliding.
+      // Knocking `a` out removes the glue too.
+      weld(a, b) {
+        // a and b stop colliding with each other (shared negative group), so only the glue holds a
+        const g = b.collisionFilter.group < 0 ? b.collisionFilter.group : -(L.welds.groupN = (L.welds.groupN || 49) + 1);
+        b.collisionFilter.group = g; a.collisionFilter.group = g;
+        for (const dx of [-8, 8]) {
+          const x = a.position.x + dx, y = a.position.y;
+          const c = M.Constraint.create({
+            bodyA: a, pointA: { x: dx, y: 0 },
+            bodyB: b, pointB: { x: x - b.position.x, y: y - b.position.y }, stiffness: 1, length: 0,
+          });
+          M.Composite.add(world, c);
+          L.welds.push({ c, a });
+        }
+      },
+
+      done(extra = {}) { return Object.assign(L, extra); },
+    };
+    return kit;
+  }
+
+  // ---- actions (used by taps in game.js and by the headless tester) ----
+  function removePart(M, world, L, b) {
+    M.Composite.remove(world, b);
+    L.parts = L.parts.filter((p) => p !== b);
+    L.gripOn = L.gripOn.filter((p) => p !== b);
+    for (const w of L.welds.filter((w) => w.a === b)) M.Composite.remove(world, w.c);
+    L.welds = L.welds.filter((w) => w.a !== b);
+  }
+  function cutString(M, world, L, s) {
+    M.Composite.remove(world, s.c);
+    L.strings = L.strings.filter((x) => x !== s);
+  }
+  function pullPin(M, world, L, p) {
+    M.Composite.remove(world, p.c);
+    L.pins = L.pins.filter((x) => x !== p);
+  }
+  // Perform an action by id: a part is knocked out, a string is cut, a pin is pulled.
+  function act(M, world, L, id) {
+    const t = L.byId[id];
+    if (!t) throw new Error('No such thing: ' + id);
+    if (t.c && t.kind === 'pin') pullPin(M, world, L, t);
+    else if (t.c) cutString(M, world, L, t);
+    else removePart(M, world, L, t);
+  }
+
+  // ---- rules ----
+  // Everything Hazel is touching right now, read from the engine's list of contacts.
+  // (Matter's Query.collides misses resting contacts on slopes, so we don't use it.)
+  function touching(L) {
+    const set = new Set();
+    for (const p of L.engine.pairs.list) {
+      if (!p.isActive) continue;
+      const a = p.bodyA.parent, b = p.bodyB.parent;
+      if (a === L.hazel) set.add(b); else if (b === L.hazel) set.add(a);
+    }
+    return set;
+  }
+
+  // Matter.js friction is "sticky" at slow speeds, so instead Hazel has no friction at all
+  // and we hold her in place ourselves while she's on a surface flatter than `gripDeg`.
+  // Call once per physics step (like a per-frame callback in pygame).
+  function grip(M, L, gripDeg = 8) {
+    const h = L.hazel, now = touching(L);
+    L.gripDeg = gripDeg;
+    let held = null;
+    for (const b of L.gripOn) {
+      if (Math.abs(b.angle) < gripDeg * Math.PI / 180 && Math.abs(b.angularVelocity) < 0.01 && now.has(b)) {
+        M.Body.setVelocity(h, { x: b.velocity.x, y: Math.max(h.velocity.y, b.velocity.y) });
+        // On a slope she'd still creep downhill a hair each step, so remember where she is
+        // along the surface and put her back there (only along it; up and down stay free).
+        const dx = Math.cos(b.angle), dy = Math.sin(b.angle);
+        const u = (h.position.x - b.position.x) * dx + (h.position.y - b.position.y) * dy;
+        if (L.gripAt && L.gripAt.b === b) {
+          const du = L.gripAt.u - u;
+          if (Math.abs(du) < 3) M.Body.setPosition(h, { x: h.position.x + du * dx, y: h.position.y + du * dy });
+          else L.gripAt.u = u;
+        } else L.gripAt = { b, u };
+        held = b;
+        break;
+      }
+    }
+    if (!held) L.gripAt = null;
+    // The soft pillow soaks up some of her speed each step (L.sink: 1 = none, 0.9 = a lot).
+    if (L.sink < 1 && now.has(L.pillow)) {
+      // (getVelocity reads her real motion; h.velocity can be stale after a collision push,
+      // and feeding that back in can leave her spinning on the spot.)
+      const v = M.Body.getVelocity(h);
+      M.Body.setVelocity(h, { x: v.x * L.sink, y: Math.min(v.y, 2) });
+      M.Body.setAngularVelocity(h, M.Body.getAngularVelocity(h) * 0.8);
+      // Once she's slowed down on the pillow she can't tumble any more. (Matter.js can
+      // otherwise get a frictionless box stuck spinning in place on a rounded surface.)
+      if (Math.abs(v.x) < 1.5 && h.inertia !== Infinity) { L.hazelInertia = h.inertia; M.Body.setInertia(h, Infinity); }
+    } else if (L.hazelInertia && !now.has(L.pillow)) {
+      M.Body.setInertia(h, L.hazelInertia); L.hazelInertia = 0;
+    }
+  }
+
+  // Decide how the attempt is going. Call once per physics step, after grip().
+  // Returns null while undecided, 'bed' for a win, or a miss reason:
+  // 'wrong-way', 'fell', 'bonk' (crashed into the side of the bed) or 'stuck'.
+  // Like a Python generator that keeps state between calls, it stores its counters on L.
+  function judge(M, L) {
+    const h = L.hazel, bed = L.bed, pb = L.pillow.bounds, now = touching(L);
+    if (L.still === undefined) Object.assign(L, { still: 0, rest: 0, moved: false });
+    const onBed = Math.abs(h.position.x - bed.x) < bed.w / 2 && h.position.y < bed.top + 5 && h.position.y > bed.top - 60;
+    if (h.speed > 1) L.moved = true;
+    const wrong = L.wrongWayX !== undefined && h.position.x < L.wrongWayX;
+    if (!onBed && (h.bounds.max.y > FLOOR_Y - 4 || h.position.x > 840 || h.position.x < -40)) return wrong ? 'wrong-way' : 'fell';
+    // Hitting the side of the bed (below the pillow's top) means she came in too low or too fast.
+    const beside = h.position.x < pb.min.x || h.position.x > pb.max.x;
+    if (beside && h.bounds.max.y > bed.top + 6 && L.bedParts.some((b) => now.has(b))) {
+      M.Body.setVelocity(h, { x: h.position.x < bed.x ? -2.5 : 2.5, y: -3 });
+      M.Body.setAngularVelocity(h, h.position.x < bed.x ? -0.12 : 0.12);
+      return 'bonk';
+    }
+    // Stuck = came to rest somewhere other than the bed. Resting on a grip surface (the beam,
+    // a shelf, the basket) doesn't count: the player may still have moves to make.
+    // (only while that surface is still nearly level: wedged on a steep board is stuck)
+    const onGrip = L.gripOn.some((b) => now.has(b) && Math.abs(b.angle) < ((L.gripDeg || 8) + 2) * Math.PI / 180);
+    if (L.moved && !onBed && !onGrip && h.speed < 0.15) { if (++L.rest > 90) return wrong ? 'wrong-way' : 'stuck'; } else L.rest = 0;
+    if (onBed && h.speed < 0.4) { if (++L.still > 40) return 'bed'; } else L.still = 0;
+    return null;
+  }
+
+  window.NAP = { FLOOR_Y, BALL_R, makeKit, act, touching, removePart, cutString, pullPin, grip, judge };
+})();

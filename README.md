@@ -1,16 +1,18 @@
 # Hazel's Nap Drop
 
 A physics puzzle starring Hazel. Get her into her nap bed: the big pink pillow on top of the gray storage tote.
+Fewer taps earns more stars. Tap the grid button (top right) to pick a level; the URL hash (`#3`) also jumps to one.
 
-**Level 1, Tennis Ball Towers.** Hazel stands on a wooden beam resting on two pyramids of tennis balls.
-Tap a ball to knock it out, and the beam settles onto whatever is left.
+## The levels
 
-- Too little slant (one row off the right pyramid) and Hazel stays put.
-- Just right (two rows lower on the right) and she slides down, hops off the end and lands on her pillow.
-- Too steep (three rows dropping at once, for example by tapping fast) and she crashes into the side of the tote.
-- Tilt it left and she slides off the wrong end.
-
-Fewer taps earns more stars. Two taps is the best possible (hint: think about the bottom row).
+| # | Level | What you do | The catch |
+|---|---|---|---|
+| 1 | Tennis Ball Towers | Tap tennis balls out of two pyramids so the beam tilts | Too steep and she crashes into the tote; tilt left and she slides the wrong way |
+| 2 | Hippo Catapult | Cut (tap or swipe) one string so a toy drops on the seesaw's high end | Clam is too light, books are too heavy; only the hippo flings her just right |
+| 3 | Drawbridge | Pull the brass peg and the red pin to lower the board, then knock the book away | Do it in the wrong order and the board slams or she slides off early |
+| 4 | Laundry Lift | Take tennis balls out of the bag under the basket so the bungee lifts it, then pull the gate pin | Two balls out is too low, all four is too high: the gate jams either way |
+| 5 | Balancing Act | Lighten the left side of a seesaw so the hanging bucket (with the hippo) tips it | Clam first and she slides to the low end and pins it; remove the post and it's too steep |
+| 6 | Rube Goldberg Nap | Move the blue book, cut the rope: the ball rolls down two ramps and knocks the purple domino out from under Hazel's board | Knock out the book stack under the board and it drops too far |
 
 ## Run it
 
@@ -26,30 +28,37 @@ python3 serve.py          # then open http://localhost:8766
 |---|---|---|
 | `index.html` | Loads the scripts in order and holds the `<canvas>` | like a `main` that does the imports |
 | `vendor/matter.min.js` | [Matter.js](https://brm.io/matter-js/) 0.19.0, the 2D physics engine (MIT license) | like `pymunk` |
-| `levels.js` | Builds each level's bodies, plus the rules (`grip`, `judge`) | a module of factory functions |
-| `game.js` | Game loop, drawing, taps, win/miss screens | your pygame `main.py` |
-| `dog-sprite.js` | Paints Hazel. Copied from Hazel Dash's `engine/`, plus a new curled-up "donut" nap pose (`paintCurl`) | a shared helper module |
+| `kit.js` | Building blocks (`ball`, `plank`, `box`, `basket`, `string`, `pin`, `weld`...), the tap actions, and the rules (`grip`, `judge`) | a small library module |
+| `levels.js` | One dict-like object per level: `name`, `hint`, `par`, a `layout` of numbers, `build(kit, layout)` and `tests` | a list of config dicts plus factory functions |
+| `game.js` | Game loop, drawing, taps and swipes, level picker, win/miss screens | your pygame `main.py` |
+| `dog-sprite.js` | Paints Hazel, including the curled-up "donut" nap pose (`paintCurl`) | a shared helper module |
+| `prizes.js` | Draws the hippo and clam toys (from Hazel Dash) | a shared helper module |
 | `tools/check.js` | Headless tester: replays tap sequences with the real physics | a pytest file |
 | `tools/icon.html` | Draws the app icon | a one-off script |
 
 The physics runs in fixed 1/60-second steps, so the same taps at the same moments always give the same result.
 That is what makes `tools/check.js` trustworthy.
 
-## Tweaking the level
+## Testing and tweaking
 
-Positions and sizes live in the `layout` block at the top of level 1 in `levels.js`.
-After changing them, re-test:
+Each level's numbers live in its `layout` block in `levels.js`. After changing them:
 
 ```bash
-node tools/check.js
+node tools/check.js                 # every level's tests
+node tools/check.js 5               # just level 5
+node tools/check.js 5 books,clam    # try your own taps, prints Hazel's path
+O='{"bedX":620}' node tools/check.js 5 books,clam   # same, with a layout value overridden
 ```
 
-It needs Node.js (`brew install node`) but nothing from npm. It prints `ok` or `FAIL` for the key cases:
-too gentle, just right, the 2-tap solution, too steep, and wrong way.
+Ids in a sequence are one second apart, `a+b` means the same instant, and `wait` skips a second.
+A test that expects `miss` passes on any way of missing. It needs Node.js (`brew install node`) but nothing from npm.
 
-Two physics notes, in case something feels odd:
+A few physics notes, in case something feels odd:
 
 - Matter.js friction is "sticky" at low speeds, so Hazel has zero friction and `grip()` holds her in place
-  while the beam is flatter than `gripDeg` (8 degrees).
-- The bottom row of each pyramid is pinned in place so the stacks don't slowly splay apart.
-  Knocking a bottom ball out still drops everything above it.
+  while she's on a surface flatter than the level's `gripDeg`. It also stops her slowly creeping downhill.
+- Things glued onto a moving board (level 5) use `weld`, and the board has no friction, otherwise the
+  board sticks to whatever it rests on.
+- A hanging basket that always stays level must hang from one rope, not two: two ropes would lock the
+  seesaw in place.
+- The bottom row of each tennis-ball pyramid is pinned in place so the stacks don't slowly splay apart.

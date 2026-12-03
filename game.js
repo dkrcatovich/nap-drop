@@ -1,20 +1,22 @@
 // Hazel's Nap Drop: main game loop, drawing and input.
 //
-// Python analogy: this file is like a pygame main.py. There is a `step()` that advances the
+// Python analogy: this file is like a pygame main.py. There is a `tick()` that advances the
 // physics (Matter.js does the real work, like pymunk would), a `draw()` that paints a frame,
-// and event handlers for taps/clicks. The browser calls `frame()` ~60 times a second.
+// and event handlers for taps and swipes. The browser calls `frame()` ~60 times a second.
+// The levels themselves live in levels.js; the parts and rules in kit.js.
 (() => {
   'use strict';
   const M = window.Matter;
+  const NAP = window.NAP;
+  const LEVELS = window.NAP_LEVELS;
   const W = 800, H = 600;                 // the play area, in "world" units
-  const { FLOOR_Y, BALL_R } = window.NAP_CONST;
+  const { FLOOR_Y, BALL_R } = NAP;
   const STEP_MS = 1000 / 60;              // fixed physics step, so every run behaves the same
-  const PAR = 2;                          // fewest taps that can win level 1 (found by sim.js)
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
 
-  // Hazel's look, same as Hazel Dash (dog-sprite.js comes straight from that repo).
+  // Hazel's look, same as Hazel Dash (dog-sprite.js comes from that repo).
   const SPRITE = window.paintDog({
     colors: { harness: '#ff3e9b', harnessDark: '#cf1f77', harnessLight: '#ff7bbb' },
   });
@@ -22,7 +24,7 @@
   const DOG_OFFSET = { x: 4, y: 6 };      // where the physics box sits inside the drawing
 
   // ---------- screen sizing ----------
-  // We draw in 800x600 world units and scale to fit the window (letterboxing with more room).
+  // We draw in 800x600 world units and scale to fit the window.
   const view = { s: 1, ox: 0, oy: 0, dpr: 1, cw: 0, ch: 0 };
   function resize() {
     view.dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -37,31 +39,35 @@
   resize();
   const toWorld = (cx, cy) => ({ x: (cx - view.ox) / view.s, y: (cy - view.oy) / view.s });
 
-  // ---------- game state ----------
+  // ---------- saved progress ----------
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem('napdrop.' + k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem('napdrop.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
   };
+  const bestStars = (i) => store.get('best' + i) || 0;
 
-  let G = null; // everything about the current attempt (like a Python dataclass instance)
+  // ---------- game state ----------
+  let G = null;          // everything about the current attempt (like a Python dataclass instance)
+  let menuOpen = false;  // the level picker
 
-  function startLevel(index = 0) {
-    const level = window.NAP_LEVELS[index];
+  function startLevel(index) {
+    const level = LEVELS[index];
     const engine = M.Engine.create();
-    const L = level.build(M, engine.world);
-    // Seams on each ball point a random way, purely for looks.
-    for (const b of L.balls) b.plugin.seam = Math.random() * Math.PI * 2;
+    const k = NAP.makeKit(M, engine);
+    const L = k.done(level.build(k, Object.assign({}, level.layout)) || {});
+    for (const b of L.parts) b.plugin.seam = Math.random() * Math.PI * 2;  // tennis ball seams, for looks
     G = {
       index, level, engine, L,
       taps: 0, phase: 'play', phaseT: 0, missReason: null,
-      flying: [], puffs: [], t: 0, acc: 0, stars: 0,
+      flying: [], puffs: [], snips: [], t: 0, acc: 0, stars: 0,
     };
-    // Let everything settle before the player sees it.
-    for (let i = 0; i < 120; i++) physicsStep();
+    store.set('last', index);
+    menuOpen = false;
+    for (let i = 0; i < 120; i++) physicsStep();   // let everything settle before the player sees it
   }
 
   function physicsStep() {
-    window.NAP_GRIP(M, G.L, G.level.gripDeg);
+    NAP.grip(M, G.L, G.level.gripDeg);
     M.Engine.update(G.engine, STEP_MS);
   }
 
@@ -71,70 +77,145 @@
     G.phaseT++;
     if (G.phase !== 'won') physicsStep();
     if (G.phase === 'play') {
-      // The rules live in levels.js (NAP_JUDGE) so the headless tester uses the exact same ones.
-      const result = window.NAP_JUDGE(M, G.L);
+      // The rules live in kit.js (NAP.judge) so the headless tester uses the exact same ones.
+      const result = NAP.judge(M, G.L);
       if (result === 'bed') win();
       else if (result) { G.missReason = result; setPhase('missed'); }
     }
-
-    // Knocked-out balls fly toward the viewer and fade.
     for (const f of G.flying) {
-      f.x += f.vx; f.y += f.vy; f.vy += 0.5; f.scale += 0.025; f.life--;
+      f.x += f.vx; f.y += f.vy; f.vy += 0.5; f.scale += 0.025; f.life--; f.angle += f.spin;
       if (f.y > FLOOR_Y + 10 * f.scale && f.vy > 0 && !f.bounced) { f.vy *= -0.45; f.bounced = true; }
     }
     G.flying = G.flying.filter((f) => f.life > 0);
     for (const p of G.puffs) { p.r += 0.6; p.life--; }
     G.puffs = G.puffs.filter((p) => p.life > 0);
+    for (const s of G.snips) s.life--;
+    G.snips = G.snips.filter((s) => s.life > 0);
   }
 
   function setPhase(p) { G.phase = p; G.phaseT = 0; }
 
   function win() {
     setPhase('won');
-    G.stars = G.taps <= PAR ? 3 : G.taps <= PAR + 2 ? 2 : 1;
-    const best = store.get('best' + G.index) || 0;
-    if (G.stars > best) store.set('best' + G.index, G.stars);
+    const par = G.level.par;
+    G.stars = G.taps <= par ? 3 : G.taps <= par + 2 ? 2 : 1;
+    if (G.stars > bestStars(G.index)) store.set('best' + G.index, G.stars);
     M.Body.setAngle(G.L.hazel, 0);
   }
 
-  // ---------- input ----------
-  function knock(ball) {
-    M.Composite.remove(G.engine.world, ball);
-    const pyr = G.L.balls.filter((b) => b.plugin.pyramid === ball.plugin.pyramid);
-    const cx = pyr.reduce((a, b) => a + b.position.x, 0) / pyr.length;
-    G.L.balls = G.L.balls.filter((b) => b !== ball);
+  // ---------- actions ----------
+  function knock(b) {
+    NAP.removePart(M, G.engine.world, G.L, b);
     G.flying.push({
-      x: ball.position.x, y: ball.position.y, seam: ball.plugin.seam,
-      vx: (ball.position.x >= cx ? 1 : -1) * (2 + Math.random() * 1.5), vy: -7, scale: 1, life: 70,
+      kind: b.plugin.kind, plugin: b.plugin, x: b.position.x, y: b.position.y, angle: b.angle,
+      vx: (b.position.x > W / 2 ? 1 : -1) * (2 + Math.random() * 1.5), vy: -7, scale: 1, life: 70,
+      spin: (Math.random() - 0.5) * 0.1,
     });
-    G.puffs.push({ x: ball.position.x, y: ball.position.y, r: BALL_R, life: 14 });
+    G.puffs.push({ x: b.position.x, y: b.position.y, r: 20, life: 14 });
+    G.taps++;
+  }
+  function cut(s, at) {
+    const a = M.Constraint.pointAWorld(s.c), b = M.Constraint.pointBWorld(s.c);
+    NAP.cutString(M, G.engine.world, G.L, s);
+    G.snips.push({ a, b, at, life: 24 });
+    G.taps++;
+  }
+  function pull(p) {
+    const q = M.Constraint.pointAWorld(p.c);
+    NAP.pullPin(M, G.engine.world, G.L, p);
+    G.flying.push({ kind: 'pin-out', x: q.x, y: q.y, angle: 0, vx: 2, vy: -6, scale: 1, life: 50, spin: 0.2 });
     G.taps++;
   }
 
-  // Buttons are plain rectangles in world units; `hit` checks if a tap landed inside one.
+  // Distance from point p to the segment a-b, and whether segments p1-p2 and a-b cross.
+  function distToSeg(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+  function crosses(p1, p2, a, b) {
+    const d = (u, v, w) => (w.x - u.x) * (v.y - u.y) - (w.y - u.y) * (v.x - u.x);
+    return d(a, b, p1) * d(a, b, p2) < 0 && d(p1, p2, a) * d(p1, p2, b) < 0;
+  }
+  const ends = (s) => [M.Constraint.pointAWorld(s.c), M.Constraint.pointBWorld(s.c)];
+
+  // What a tap at point p would do, in priority order: tappable part, pin, string.
+  function tapAt(p) {
+    for (const b of [...G.L.parts].reverse()) {
+      if (!b.plugin.tap) continue;
+      const inside = b.circleRadius ? Math.hypot(b.position.x - p.x, b.position.y - p.y) < b.circleRadius + 8
+        : M.Vertices.contains(b.vertices, p) || M.Query.point([b], p).length > 0 ||
+          Math.hypot(b.position.x - p.x, b.position.y - p.y) < 14;
+      if (inside) { knock(b); return true; }
+    }
+    for (const pin of G.L.pins) {
+      const q = M.Constraint.pointAWorld(pin.c);
+      if (pin.kind === 'pin' && Math.hypot(q.x - p.x, q.y - p.y) < 22) { pull(pin); return true; }
+    }
+    for (const s of G.L.strings) {
+      if (!s.cut) continue;
+      const [a, b] = ends(s);
+      if (distToSeg(p, a, b) < 10) { cut(s, p); return true; }
+    }
+    return false;
+  }
+
+  // ---------- buttons ----------
   const hit = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const RESET_BTN = { x: W - 64, y: 14, w: 50, h: 50 };
-  const OVERLAY_BTN = { x: W / 2 - 110, y: 270, w: 220, h: 60 };
+  const MENU_BTN = { x: W - 124, y: 14, w: 50, h: 50 };
+  function overlayButtons() {
+    if (G.phase === 'won') {
+      const hasNext = G.index < LEVELS.length - 1;
+      return hasNext
+        ? [{ x: W / 2 - 190, y: 270, w: 170, h: 56, label: 'Replay', go: () => startLevel(G.index), alt: true },
+           { x: W / 2 + 20, y: 270, w: 170, h: 56, label: 'Next level', go: () => startLevel(G.index + 1) }]
+        : [{ x: W / 2 - 110, y: 270, w: 220, h: 56, label: 'Play again', go: () => startLevel(G.index) }];
+    }
+    return [{ x: W / 2 - 110, y: 270, w: 220, h: 56, label: 'Try again', go: () => startLevel(G.index) }];
+  }
+  function menuTiles() {
+    const cols = 3, tw = 200, th = 120, gap = 20;
+    const x0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2, y0 = 170;
+    return LEVELS.map((lv, i) => ({ x: x0 + (i % cols) * (tw + gap), y: y0 + Math.floor(i / cols) * (th + gap), w: tw, h: th, i }));
+  }
 
+  // ---------- input ----------
+  // A tap acts on whatever is under the finger; dragging across a string cuts it.
+  let drag = null;
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const p = toWorld(e.clientX, e.clientY);
-    if (hit(RESET_BTN, p)) { startLevel(G.index); return; }
-    if (G.phase !== 'play') {
-      if (G.phaseT > 95 && hit(OVERLAY_BTN, p)) startLevel(G.index);
+    if (menuOpen) {
+      const tile = menuTiles().find((t) => hit(t, p));
+      if (tile) startLevel(tile.i); else menuOpen = false;
       return;
     }
-    // Find the closest ball within a finger-friendly distance.
-    let best = null, bestD = BALL_R + 8;
-    for (const b of G.L.balls) {
-      const d = Math.hypot(b.position.x - p.x, b.position.y - p.y);
-      if (d < bestD) { best = b; bestD = d; }
+    if (hit(RESET_BTN, p)) { startLevel(G.index); return; }
+    if (hit(MENU_BTN, p)) { menuOpen = true; return; }
+    if (G.phase !== 'play') {
+      if (G.phaseT > 95) { const b = overlayButtons().find((r) => hit(r, p)); if (b) b.go(); }
+      return;
     }
-    if (best) knock(best);
+    if (!tapAt(p)) drag = p;
   });
-  window.addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') startLevel(G.index); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag || G.phase !== 'play') return;
+    const p = toWorld(e.clientX, e.clientY);
+    for (const s of [...G.L.strings]) {
+      if (!s.cut) continue;
+      const [a, b] = ends(s);
+      if (crosses(drag, p, a, b)) cut(s, p);
+    }
+    drag = p;
+  });
+  window.addEventListener('pointerup', () => { drag = null; });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'r' || e.key === 'R') startLevel(G.index);
+    if (e.key === 'n' || e.key === 'N') startLevel((G.index + 1) % LEVELS.length);
+  });
 
-  // ---------- drawing ----------
+  // ---------- drawing helpers ----------
   function roundRect(x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -144,6 +225,7 @@
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
   }
+  const PRIZE = window.makePrizeArt(ctx, (x, y, w, h, r) => roundRect(x, y, w, h, r));
 
   function drawRoom() {
     // The visible area can be wider/taller than 800x600, so paint past the edges.
@@ -153,29 +235,30 @@
     wall.addColorStop(0, '#f8eddc'); wall.addColorStop(1, '#f1dfc6');
     ctx.fillStyle = wall; ctx.fillRect(left, top, right - left, FLOOR_Y - top);
 
-    // window with a sunny view
-    ctx.save();
-    ctx.translate(560, 90);
-    ctx.fillStyle = '#fffaf2'; roundRect(-12, -12, 214, 184, 10); ctx.fill();
-    const sky = ctx.createLinearGradient(0, 0, 0, 160);
-    sky.addColorStop(0, '#9fd3f5'); sky.addColorStop(1, '#d6eefb');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, 190, 160);
-    ctx.fillStyle = '#a8d58a';
-    ctx.beginPath(); ctx.ellipse(70, 165, 120, 45, 0, Math.PI, 0); ctx.fill();
-    ctx.fillStyle = '#fffaf2'; ctx.fillRect(91, 0, 8, 160); ctx.fillRect(0, 76, 190, 8);
-    ctx.restore();
+    const deco = G.L.decor || {};
+    if (deco.window !== false) {
+      ctx.save();
+      ctx.translate(deco.windowX ?? 560, deco.windowY ?? 90);
+      ctx.fillStyle = '#fffaf2'; roundRect(-12, -12, 214, 184, 10); ctx.fill();
+      const sky = ctx.createLinearGradient(0, 0, 0, 160);
+      sky.addColorStop(0, '#9fd3f5'); sky.addColorStop(1, '#d6eefb');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, 190, 160);
+      ctx.fillStyle = '#a8d58a';
+      ctx.beginPath(); ctx.ellipse(70, 165, 120, 45, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#fffaf2'; ctx.fillRect(91, 0, 8, 160); ctx.fillRect(0, 76, 190, 8);
+      ctx.restore();
+    }
+    if (deco.picture !== false) {
+      ctx.save();
+      ctx.translate(deco.pictureX ?? 250, deco.pictureY ?? 110);
+      ctx.fillStyle = '#9b6a43'; roundRect(-6, -6, 112, 92, 6); ctx.fill();
+      ctx.fillStyle = '#f2c7d7'; ctx.fillRect(4, 4, 92, 72);
+      ctx.fillStyle = '#d6408a';
+      ctx.beginPath(); ctx.ellipse(50, 48, 14, 11, 0, 0, Math.PI * 2); ctx.fill();
+      for (const [x, y] of [[33, 30], [44, 23], [57, 23], [68, 30]]) { ctx.beginPath(); ctx.ellipse(x, y, 5, 6, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    }
 
-    // framed paw print
-    ctx.save();
-    ctx.translate(250, 110);
-    ctx.fillStyle = '#9b6a43'; roundRect(-6, -6, 112, 92, 6); ctx.fill();
-    ctx.fillStyle = '#f2c7d7'; ctx.fillRect(4, 4, 92, 72);
-    ctx.fillStyle = '#d6408a';
-    ctx.beginPath(); ctx.ellipse(50, 48, 14, 11, 0, 0, Math.PI * 2); ctx.fill();
-    for (const [x, y] of [[33, 30], [44, 23], [57, 23], [68, 30]]) { ctx.beginPath(); ctx.ellipse(x, y, 5, 6, 0, 0, Math.PI * 2); ctx.fill(); }
-    ctx.restore();
-
-    // baseboard and wooden floor
     ctx.fillStyle = '#fffaf2'; ctx.fillRect(left, FLOOR_Y - 14, right - left, 14);
     ctx.fillStyle = '#b07a4f'; ctx.fillRect(left, FLOOR_Y, right - left, bottom - FLOOR_Y);
     ctx.strokeStyle = '#8f5f3a'; ctx.lineWidth = 2;
@@ -185,23 +268,29 @@
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 26); ctx.stroke();
       }
     }
+
+    if (G.L.rodY !== undefined) {
+      // curtain rod things hang from
+      const y = G.L.rodY;
+      ctx.fillStyle = '#8a6a4a'; roundRect(G.L.rodX0 ?? 60, y - 4, (G.L.rodX1 ?? 520) - (G.L.rodX0 ?? 60), 8, 4); ctx.fill();
+      ctx.fillStyle = '#6e5238';
+      for (const x of [G.L.rodX0 ?? 60, G.L.rodX1 ?? 520]) { ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill(); }
+    }
   }
 
-  function shadow(x, w) {
+  function shadow(x, w, y = FLOOR_Y) {
     ctx.fillStyle = 'rgba(70,40,20,0.18)';
-    ctx.beginPath(); ctx.ellipse(x, FLOOR_Y + 3, w / 2, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y + 3, w / 2, 5, 0, 0, Math.PI * 2); ctx.fill();
   }
 
   function drawTote() {
     const t = G.L.tote.bounds;
     const x = t.min.x, y = t.min.y, w = t.max.x - x, h = t.max.y - y;
-    shadow(x + w / 2, w + 10);
-    // slightly tapered gray tub
+    shadow(x + w / 2, w + 10, t.max.y);
     ctx.fillStyle = '#8b939c';
     ctx.beginPath(); ctx.moveTo(x + 2, y + 4); ctx.lineTo(x + w - 2, y + 4); ctx.lineTo(x + w - 7, y + h); ctx.lineTo(x + 7, y + h); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#78808a'; ctx.lineWidth = 2;
     for (let i = 1; i < 6; i++) { const xx = x + (w / 6) * i; ctx.beginPath(); ctx.moveTo(xx, y + 12); ctx.lineTo(xx, y + h - 4); ctx.stroke(); }
-    // lid lip
     ctx.fillStyle = '#a9b0b8'; roundRect(x - 5, y - 2, w + 10, 10, 4); ctx.fill();
     ctx.fillStyle = '#5f666e'; roundRect(x + w / 2 - 16, y + 14, 32, 7, 3.5); ctx.fill();
   }
@@ -212,7 +301,6 @@
     const g = ctx.createLinearGradient(0, y - 8, 0, y + h);
     g.addColorStop(0, '#ffc2dc'); g.addColorStop(1, '#f28bb8');
     ctx.fillStyle = g;
-    // puffy shape: bulges a little above and below its physics box
     ctx.beginPath();
     ctx.moveTo(x + 6, y + h / 2);
     ctx.bezierCurveTo(x - 6, y - 4, x + w * 0.3, y - 10, x + w / 2, y - 6);
@@ -227,36 +315,165 @@
     for (const f of [0.25, 0.5, 0.75]) { ctx.beginPath(); ctx.arc(x + w * f, y + h * 0.55, 3, 0, Math.PI * 2); ctx.fill(); }
   }
 
-  function drawBall(x, y, seam, scale = 1, alpha = 1) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(x, y); ctx.scale(scale, scale);
+  function drawBall(seam) {
     const r = BALL_R;
     const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.2, 0, 0, r);
     g.addColorStop(0, '#f2ff7a'); g.addColorStop(1, '#b9d22c');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(120,140,20,0.6)'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.rotate(seam);
+    ctx.rotate(seam || 0);
     ctx.strokeStyle = '#fbfbf0'; ctx.lineWidth = 2.4;
     ctx.beginPath(); ctx.arc(-r * 1.25, 0, r * 0.95, -0.75, 0.75); ctx.stroke();
     ctx.beginPath(); ctx.arc(r * 1.25, 0, r * 0.95, Math.PI - 0.75, Math.PI + 0.75); ctx.stroke();
+  }
+
+  function drawWood(w, h, light = '#c8905a') {
+    ctx.fillStyle = light; roundRect(-w / 2, -h / 2, w, h, Math.min(3, h / 3)); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(-w / 2 + 2, -h / 2 + 1, w - 4, Math.min(3, h / 4));
+    ctx.strokeStyle = 'rgba(110,70,35,0.45)'; ctx.lineWidth = 1;
+    for (let i = 0; i < Math.floor(w / 90); i++) {
+      const x0 = -w / 2 + 20 + i * 90, yy = ((i * 37) % 5) - 2;
+      if (h > 8) { ctx.beginPath(); ctx.moveTo(x0, yy); ctx.quadraticCurveTo(x0 + 30, yy + 2, x0 + 60, yy); ctx.stroke(); }
+    }
+    ctx.strokeStyle = '#8f5f34'; ctx.lineWidth = 1.5; roundRect(-w / 2, -h / 2, w, h, Math.min(3, h / 3)); ctx.stroke();
+  }
+
+  const BOOK_COLORS = ['#3d6fb6', '#c9473d', '#3f8f5a', '#e0a83a', '#7a4fa0'];
+  function drawBook(w, h, color) {
+    ctx.fillStyle = color; roundRect(-w / 2, -h / 2, w, h, 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    if (h > w) { ctx.fillRect(-w / 2 + 2, -h / 2 + 5, w - 4, 2.5); ctx.fillRect(-w / 2 + 2, h / 2 - 8, w - 4, 2.5); }
+    else { ctx.fillRect(-w / 2 + 4, -h / 2 + 2, 2.5, h - 4); ctx.fillRect(w / 2 - 7, -h / 2 + 2, 2.5, h - 4); }
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1; roundRect(-w / 2, -h / 2, w, h, 2); ctx.stroke();
+  }
+
+  // Draw one part. `b` is a Matter body, or a stand-in { position, angle, plugin, ... } for
+  // parts that were knocked out and are flying off screen.
+  function drawPart(b) {
+    const P = b.plugin, kind = P.kind;
+    if (kind === 'fulcrum' || ((kind === 'basket' || kind === 'bag' || kind === 'bucket') && b.parts)) {
+      // shapes drawn straight from their outline
+      const parts = b.parts && b.parts.length > 1 ? b.parts.slice(1) : [b];
+      for (const part of parts) {
+        ctx.beginPath();
+        part.vertices.forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)));
+        ctx.closePath();
+        ctx.fillStyle = { fulcrum: '#7d5a3c', basket: '#d9b47a', bag: '#c9a874', bucket: '#5aa9d6' }[kind]; ctx.fill();
+        ctx.strokeStyle = { fulcrum: '#5e4129', basket: '#a9814a', bag: '#93733f', bucket: '#2f7aa8' }[kind]; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      if (kind === 'basket') {
+        // wicker weave across the walls
+        ctx.save();
+        ctx.translate(b.position.x, b.position.y); ctx.rotate(b.angle);
+        ctx.strokeStyle = 'rgba(140,100,50,0.6)'; ctx.lineWidth = 1;
+        for (let y = -P.h / 2 + 6; y < P.h / 2; y += 7) {
+          for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * (P.w / 2 - 8), y); ctx.lineTo(sx * P.w / 2, y + 3); ctx.stroke(); }
+        }
+        ctx.restore();
+      }
+      return;
+    }
+    ctx.save();
+    ctx.translate(b.position.x, b.position.y);
+    ctx.rotate(b.angle);
+    switch (kind) {
+      case 'ball': drawBall(P.seam); break;
+      case 'domino': drawBook(P.w, P.h, '#8e5bb5'); break;
+      case 'post': ctx.rotate(Math.PI / 2); drawWood(P.h, P.w, '#b98352'); break;
+      case 'plank': case 'shelf': case 'board': case 'ramp': drawWood(P.w, P.h, kind === 'shelf' ? '#b98352' : '#c8905a'); break;
+      case 'book': drawBook(P.w, P.h, P.color || BOOK_COLORS[0]); break;
+      case 'books': {
+        const n = 3, hh = P.h / n;
+        for (let i = 0; i < n; i++) { ctx.save(); ctx.translate((i % 2 ? 2 : -2), -P.h / 2 + hh * (i + 0.5)); drawBook(P.w - (i === 1 ? 6 : 0), hh - 1, BOOK_COLORS[(i + 1) % 5]); ctx.restore(); }
+        break;
+      }
+      case 'hippo': ctx.scale(P.w / 40, P.w / 40); PRIZE.hippo({ x: 0, y: 0, bob: 0, plain: true }); break;
+      case 'clam': ctx.scale(P.w / 32, P.w / 32); PRIZE.clam({ x: 0, y: 0, bob: 0, plain: true }); break;
+      case 'peg': {
+        ctx.fillStyle = '#c99a2e'; ctx.beginPath(); ctx.arc(0, 0, P.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f2d06b'; ctx.beginPath(); ctx.arc(-P.r * 0.3, -P.r * 0.3, P.r * 0.45, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#8a6514'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, P.r, 0, Math.PI * 2); ctx.stroke();
+        break;
+      }
+      case 'dresser': {
+        ctx.fillStyle = '#9c6b45'; ctx.fillRect(-P.w / 2, -P.h / 2, P.w, P.h);
+        ctx.fillStyle = '#b07c52'; ctx.fillRect(-P.w / 2 - 4, -P.h / 2, P.w + 8, 8);
+        const rows = Math.max(1, Math.round((P.h - 16) / 50));
+        for (let i = 0; i < rows; i++) {
+          const y = -P.h / 2 + 14 + i * (P.h - 20) / rows;
+          ctx.fillStyle = '#b5845a'; ctx.fillRect(-P.w / 2 + 8, y, P.w - 16, (P.h - 20) / rows - 6);
+          ctx.fillStyle = '#e3c27a'; ctx.beginPath(); ctx.arc(0, y + ((P.h - 20) / rows - 6) / 2, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+        break;
+      }
+      case 'can': {
+        ctx.fillStyle = '#b8c0c8'; ctx.beginPath(); ctx.arc(0, 0, P.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#8d959d'; ctx.lineWidth = 2;
+        for (const rr of [P.r - 3, P.r * 0.65, P.r * 0.35]) { ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.stroke(); }
+        break;
+      }
+      case 'pin-out': {
+        ctx.fillStyle = '#e0453a'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#999'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 12); ctx.stroke();
+        break;
+      }
+      default: {
+        ctx.fillStyle = '#999'; ctx.fillRect(-(P.w || 20) / 2, -(P.h || 20) / 2, P.w || 20, P.h || 20);
+      }
+    }
     ctx.restore();
   }
 
-  function drawBeam() {
-    const b = G.L.beam;
-    const len = G.level.layout.beamL, th = 14;
-    ctx.save();
-    ctx.translate(b.position.x, b.position.y); ctx.rotate(b.angle);
-    ctx.fillStyle = '#c8905a'; roundRect(-len / 2, -th / 2, len, th, 3); ctx.fill();
-    ctx.fillStyle = '#dcaa75'; ctx.fillRect(-len / 2 + 2, -th / 2 + 1, len - 4, 3);
-    ctx.strokeStyle = '#a06c3d'; ctx.lineWidth = 1;
-    for (const [x0, x1, yy] of [[-180, -60, 1], [-20, 120, 3], [140, 200, -1]]) {
-      ctx.beginPath(); ctx.moveTo(x0, yy); ctx.quadraticCurveTo((x0 + x1) / 2, yy + 2, x1, yy); ctx.stroke();
+  function drawStrings() {
+    for (const s of G.L.strings) {
+      const [a, b0] = ends(s);
+      const b = s.drawFrom || b0;   // a cord can be anchored higher than where it's drawn from
+      if (s.kind === 'bungee') {
+        // a coiled bungee cord
+        const n = 14, dx = (a.x - b.x) / n, dy = (a.y - b.y) / n, len = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        const px = -(a.y - b.y) / len * 5, py = (a.x - b.x) / len * 5;
+        ctx.strokeStyle = '#3a7bd5'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(b.x, b.y);
+        for (let i = 1; i < n; i++) ctx.lineTo(b.x + dx * i + (i % 2 ? px : -px), b.y + dy * i + (i % 2 ? py : -py));
+        ctx.lineTo(a.x, a.y); ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#efe6d2'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = '#b8a888'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (!s.c.bodyB) { ctx.fillStyle = '#6e5238'; ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill(); }
     }
-    ctx.strokeStyle = '#8f5f34'; ctx.lineWidth = 1.5; roundRect(-len / 2, -th / 2, len, th, 3); ctx.stroke();
-    ctx.restore();
+    // freshly cut strings: two loose ends that fade away
+    for (const s of G.snips) {
+      ctx.globalAlpha = s.life / 24;
+      ctx.strokeStyle = '#efe6d2'; ctx.lineWidth = 3;
+      for (const e of [s.a, s.b]) {
+        const mx = e.x + (s.at.x - e.x) * 0.35, my = e.y + (s.at.y - e.y) * 0.35 + (24 - s.life);
+        ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(mx, my); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawPins() {
+    for (const pin of G.L.pins) {
+      const p = M.Constraint.pointAWorld(pin.c);
+      if (pin.kind === 'hinge') {
+        ctx.fillStyle = '#5b5f66'; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#9aa0a8'; ctx.beginPath(); ctx.arc(p.x - 1, p.y - 1, 2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        // a red push pin you can pull out; pulses gently so it reads as tappable
+        const pulse = 1 + Math.sin(G.t / 12) * 0.08;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.scale(pulse, pulse);
+        ctx.fillStyle = 'rgba(224,69,58,0.18)'; ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e0453a'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ff8a80'; ctx.beginPath(); ctx.arc(-2.5, -2.5, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
   }
 
   function drawHazel() {
@@ -273,7 +490,6 @@
     ctx.drawImage(img, SPRITE.X0, SPRITE.Y0, SPRITE.FW, SPRITE.FH);
     ctx.restore();
     if (G.phase === 'won') {
-      // drifting Zzz
       ctx.fillStyle = '#6d5a8a'; ctx.textAlign = 'center';
       for (let i = 0; i < 3; i++) {
         const k = ((G.t / 70) + i / 3) % 1;
@@ -296,72 +512,122 @@
     ctx.strokeStyle = on ? '#e0a10f' : '#cbbfa9'; ctx.lineWidth = 2; ctx.stroke();
   }
 
+  function roundButton(r) {
+    ctx.fillStyle = '#fffaf2'; ctx.beginPath(); ctx.arc(r.x + 25, r.y + 25, 24, 0, Math.PI * 2); ctx.fill();
+  }
+
   function drawHud() {
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#5a4636';
-    ctx.font = 'bold 26px system-ui, sans-serif';
-    ctx.fillText(`Taps: ${G.taps}`, 20, 38);
-    if (G.phase === 'play' && G.taps === 0) {
-      ctx.textAlign = 'center'; ctx.font = '600 18px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
-      ctx.fillText('Tap a tennis ball to knock it out.', W / 2, 30);
-      ctx.fillText('Tilt the beam so Hazel slides into her bed!', W / 2, 54);
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillText(`${G.index + 1}. ${G.level.name}`, 20, 30);
+    ctx.font = '600 17px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
+    ctx.fillText(`Taps: ${G.taps}`, 20, 56);
+    if (G.phase === 'play' && G.taps === 0 && G.level.hint) {
+      ctx.textAlign = 'center'; ctx.font = '600 17px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
+      ctx.fillText(G.level.hint[0], W / 2 + 40, 28);
+      ctx.fillText(G.level.hint[1], W / 2 + 40, 52);
     }
     // reset button
-    ctx.fillStyle = '#fffaf2'; ctx.beginPath(); ctx.arc(RESET_BTN.x + 25, RESET_BTN.y + 25, 24, 0, Math.PI * 2); ctx.fill();
+    roundButton(RESET_BTN);
     ctx.strokeStyle = '#ff3e9b'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(RESET_BTN.x + 25, RESET_BTN.y + 25, 11, -0.3, Math.PI * 1.55); ctx.stroke();
     ctx.fillStyle = '#ff3e9b';
     ctx.beginPath(); ctx.moveTo(RESET_BTN.x + 38, RESET_BTN.y + 17); ctx.lineTo(RESET_BTN.x + 38, RESET_BTN.y + 29); ctx.lineTo(RESET_BTN.x + 27, RESET_BTN.y + 22); ctx.fill();
+    // level picker button: a 2x2 grid of squares
+    roundButton(MENU_BTN);
+    ctx.fillStyle = '#ff3e9b';
+    for (const [dx, dy] of [[-8, -8], [2, -8], [-8, 2], [2, 2]]) { roundRect(MENU_BTN.x + 25 + dx, MENU_BTN.y + 25 + dy, 7, 7, 1.5); ctx.fill(); }
   }
 
+  function dim() {
+    ctx.fillStyle = 'rgba(43,34,51,0.2)';
+    ctx.fillRect(-view.ox / view.s, -view.oy / view.s, view.cw / view.s, view.ch / view.s);
+  }
+
+  function pinkButton(r) {
+    ctx.fillStyle = r.alt ? '#fff' : '#ff3e9b'; roundRect(r.x, r.y, r.w, r.h, r.h / 2); ctx.fill();
+    if (r.alt) { ctx.strokeStyle = '#ff3e9b'; ctx.lineWidth = 3; ctx.stroke(); }
+    ctx.fillStyle = r.alt ? '#ff3e9b' : '#fff'; ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(r.label, r.x + r.w / 2, r.y + r.h / 2 + 1);
+  }
+
+  const MISS_TEXT = {
+    bonk: ['She crashed into the side of her bed.', 'Try a gentler move.'],
+    'wrong-way': ['She slid off the wrong way!', 'Her bed is on the right.'],
+    fell: ['She tumbled off before reaching her bed.', 'Try something different.'],
+    stuck: ['Hazel got stuck.', 'Try something different.'],
+  };
+
   function drawOverlay() {
-    const delay = G.phase === 'won' ? 90 : 75;   // give a miss time to play out
+    const delay = G.phase === 'won' ? 90 : 75;   // give a win or miss time to play out
     if (G.phase === 'play' || G.phaseT < delay) return;
-    const fade = Math.min(1, (G.phaseT - delay) / 20);
-    ctx.globalAlpha = fade;
-    ctx.fillStyle = 'rgba(43,34,51,0.2)'; ctx.fillRect(-view.ox / view.s, -view.oy / view.s, view.cw / view.s, view.ch / view.s);
-    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 200, 60, 400, 290, 22); ctx.fill();
+    ctx.globalAlpha = Math.min(1, (G.phaseT - delay) / 20);
+    dim();
+    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 220, 70, 440, 280, 22); ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const won = G.phase === 'won';
     ctx.fillStyle = '#5a4636'; ctx.font = 'bold 34px system-ui, sans-serif';
-    ctx.fillText(won ? 'Sweet dreams, Hazel!' : 'Whoops!', W / 2, 110);
+    ctx.fillText(won ? 'Sweet dreams, Hazel!' : 'Whoops!', W / 2, 115);
     ctx.font = '600 18px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
     if (won) {
       for (let i = 0; i < 3; i++) drawStar(W / 2 - 60 + i * 60, 175, 24, i < G.stars);
       ctx.fillStyle = '#7a6352'; ctx.font = '600 18px system-ui, sans-serif';
-      ctx.fillText(G.stars === 3 ? `Perfect! Only ${G.taps} taps.` : `${G.taps} taps. Can you do it in ${PAR}?`, W / 2, 228);
+      const par = G.level.par;
+      ctx.fillText(G.stars === 3 ? `Perfect! ${G.taps} ${G.taps === 1 ? 'move' : 'moves'}.` : `${G.taps} moves. Can you do it in ${par}?`, W / 2, 228);
     } else {
-      const why = {
-        'bonk': ['Too steep! She crashed into the tote.', 'Try a gentler slope.'],
-        'wrong-way': ['She slid off the wrong way!', 'Her bed is on the right.'],
-        'fell': ['She tumbled off before reaching her bed.', 'Try a different slope.'],
-        'stuck': ['Hazel got stuck.', 'Try a different slope.'],
-      }[G.missReason] || ['Hazel missed her bed.', ''];
-      ctx.fillText(why[0], W / 2, 165);
-      ctx.fillText(why[1], W / 2, 195);
+      const why = MISS_TEXT[G.missReason] || ['Hazel missed her bed.', ''];
+      ctx.fillText(why[0], W / 2, 170);
+      ctx.fillText(why[1], W / 2, 200);
     }
-    ctx.fillStyle = '#ff3e9b'; roundRect(OVERLAY_BTN.x, OVERLAY_BTN.y, OVERLAY_BTN.w, OVERLAY_BTN.h, 30); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 24px system-ui, sans-serif';
-    ctx.fillText(won ? 'Play again' : 'Try again', W / 2, OVERLAY_BTN.y + OVERLAY_BTN.h / 2 + 1);
+    overlayButtons().forEach(pinkButton);
     ctx.globalAlpha = 1;
+  }
+
+  function drawMenu() {
+    if (!menuOpen) return;
+    dim(); dim();
+    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 340, 90, 680, 390, 24); ctx.fill();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#5a4636'; ctx.font = 'bold 30px system-ui, sans-serif';
+    ctx.fillText('Pick a level', W / 2, 132);
+    for (const t of menuTiles()) {
+      const cur = t.i === G.index;
+      ctx.fillStyle = cur ? '#ffe1ee' : '#f6ead8'; roundRect(t.x, t.y, t.w, t.h, 16); ctx.fill();
+      if (cur) { ctx.strokeStyle = '#ff3e9b'; ctx.lineWidth = 3; ctx.stroke(); }
+      ctx.fillStyle = '#ff3e9b'; ctx.font = 'bold 30px system-ui, sans-serif';
+      ctx.fillText(String(t.i + 1), t.x + t.w / 2, t.y + 30);
+      ctx.fillStyle = '#5a4636'; ctx.font = '600 16px system-ui, sans-serif';
+      ctx.fillText(LEVELS[t.i].name, t.x + t.w / 2, t.y + 64);
+      const best = bestStars(t.i);
+      for (let s = 0; s < 3; s++) drawStar(t.x + t.w / 2 - 28 + s * 28, t.y + 96, 10, s < best);
+    }
   }
 
   function draw() {
     ctx.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.ox, view.dpr * view.oy);
     drawRoom();
-    shadow(G.level.layout.leftX, 190); shadow(G.level.layout.rightX, 190);
+    for (const b of G.L.parts) drawPart(b);
+    drawStrings();
+    drawPins();
     drawTote();
     drawPillow();
-    for (const b of G.L.balls) drawBall(b.position.x, b.position.y, b.plugin.seam + b.angle);
-    drawBeam();
     drawHazel();
     for (const p of G.puffs) {
       ctx.strokeStyle = `rgba(255,255,255,${p.life / 14})`; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
     }
-    for (const f of G.flying) drawBall(f.x, f.y, f.seam, f.scale, Math.min(1, f.life / 25));
+    for (const f of G.flying) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, f.life / 25);
+      ctx.translate(f.x, f.y); ctx.scale(f.scale, f.scale);
+      drawPart({ position: { x: 0, y: 0 }, angle: f.angle, plugin: f.plugin || { kind: f.kind } });
+      ctx.restore();
+    }
     drawHud();
     drawOverlay();
+    drawMenu();
   }
 
   // ---------- main loop ----------
@@ -376,8 +642,14 @@
     requestAnimationFrame(frame);
   }
 
-  startLevel(0);
-  // Handy for testing from the browser console: knock out a ball by its index.
-  window.NAP_DEBUG = { get G() { return G; }, knock: (i) => knock(G.L.balls[i]) };
+  // Start on the level in the address (#3), else the last one played.
+  const fromHash = parseInt(location.hash.slice(1), 10);
+  startLevel(fromHash >= 1 && fromHash <= LEVELS.length ? fromHash - 1 : Math.min(store.get('last') || 0, LEVELS.length - 1));
+  // Handy for testing from the browser console: NAP_DEBUG.act('cut-hippo')
+  window.NAP_DEBUG = {
+    get G() { return G; },
+    start: (i) => startLevel(i),
+    act: (id) => { NAP.act(M, G.engine.world, G.L, id); G.taps++; },
+  };
   requestAnimationFrame(frame);
 })();
