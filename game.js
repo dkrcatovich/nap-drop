@@ -174,10 +174,17 @@
     }
     return [{ x: W / 2 - 110, y: 270, w: 220, h: 56, label: 'Try again', go: () => startLevel(G.index) }];
   }
+  // Tiles for the level picker, in two sections: Training (small tiles) and Challenge.
   function menuTiles() {
-    const cols = 3, tw = 200, th = 120, gap = 20;
-    const x0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2, y0 = 170;
-    return LEVELS.map((lv, i) => ({ x: x0 + (i % cols) * (tw + gap), y: y0 + Math.floor(i / cols) * (th + gap), w: tw, h: th, i }));
+    const tiles = [];
+    const sections = [['Training', 150, 96], ['Challenge', 300, 110]];
+    for (const [group, y0, th] of sections) {
+      const idx = LEVELS.map((lv, i) => i).filter((i) => (LEVELS[i].group || 'Training') === group);
+      const gap = 10, tw = Math.min(210, (650 - gap * (idx.length - 1)) / idx.length);
+      const x0 = W / 2 - (idx.length * tw + (idx.length - 1) * gap) / 2;
+      idx.forEach((i, j) => tiles.push({ x: x0 + j * (tw + gap), y: y0, w: tw, h: th, i, group, small: tw < 150 }));
+    }
+    return tiles;
   }
 
   // ---------- input ----------
@@ -293,6 +300,17 @@
     for (let i = 1; i < 6; i++) { const xx = x + (w / 6) * i; ctx.beginPath(); ctx.moveTo(xx, y + 12); ctx.lineTo(xx, y + h - 4); ctx.stroke(); }
     ctx.fillStyle = '#a9b0b8'; roundRect(x - 5, y - 2, w + 10, 10, 4); ctx.fill();
     ctx.fillStyle = '#5f666e'; roundRect(x + w / 2 - 16, y + 14, 32, 7, 3.5); ctx.fill();
+    if (G.L.wheels) {
+      // a bed cart: a dark base with three wheels that turn as it rolls
+      const wb = G.L.wheels.bounds, r = (wb.max.y - wb.min.y) / 2 + 1, turn = G.L.wheels.position.x / r;
+      ctx.fillStyle = '#6b5442'; roundRect(wb.min.x, wb.min.y - 2, wb.max.x - wb.min.x, 5, 2); ctx.fill();
+      for (const f of [0.12, 0.5, 0.88]) {
+        const cx = wb.min.x + (wb.max.x - wb.min.x) * f, cy = wb.max.y - r + 1;
+        ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#bbb'; ctx.lineWidth = 2; ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(turn) * r * 0.6, cy + Math.sin(turn) * r * 0.6); ctx.lineTo(cx - Math.cos(turn) * r * 0.6, cy - Math.sin(turn) * r * 0.6); ctx.stroke();
+      }
+    }
   }
 
   function drawPillow() {
@@ -379,6 +397,20 @@
     ctx.rotate(b.angle);
     switch (kind) {
       case 'ball': drawBall(P.seam); break;
+      case 'wrecker': {
+        // a heavy bowling ball
+        const g = ctx.createRadialGradient(-P.r * 0.35, -P.r * 0.4, P.r * 0.1, 0, 0, P.r);
+        g.addColorStop(0, '#7a6cc9'); g.addColorStop(1, '#2e2463');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, P.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#16112f';
+        for (const [hx, hy] of [[-6, -10], [6, -10], [0, 2]]) { ctx.beginPath(); ctx.arc(hx, hy, 3.5, 0, Math.PI * 2); ctx.fill(); }
+        break;
+      }
+      case 'doorstop': {
+        ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(-P.w / 2, P.h / 2); ctx.lineTo(P.w / 2, P.h / 2); ctx.lineTo(-P.w / 2, -P.h / 2); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#8e2a20'; ctx.lineWidth = 1.5; ctx.stroke();
+        break;
+      }
       case 'domino': drawBook(P.w, P.h, '#8e5bb5'); break;
       case 'post': ctx.rotate(Math.PI / 2); drawWood(P.h, P.w, '#b98352'); break;
       case 'plank': case 'shelf': case 'board': case 'ramp': drawWood(P.w, P.h, kind === 'shelf' ? '#b98352' : '#c8905a'); break;
@@ -588,20 +620,28 @@
   function drawMenu() {
     if (!menuOpen) return;
     dim(); dim();
-    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 340, 90, 680, 390, 24); ctx.fill();
+    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 345, 60, 690, 380, 24); ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#5a4636'; ctx.font = 'bold 30px system-ui, sans-serif';
-    ctx.fillText('Pick a level', W / 2, 132);
-    for (const t of menuTiles()) {
+    ctx.fillStyle = '#5a4636'; ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.fillText('Pick a level', W / 2, 96);
+    const tiles = menuTiles();
+    for (const group of ['Training', 'Challenge']) {
+      const first = tiles.find((t) => t.group === group);
+      if (!first) continue;
+      ctx.textAlign = 'left'; ctx.fillStyle = '#9a7f66'; ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillText(group.toUpperCase(), first.x + 2, first.y - 14);
+      ctx.textAlign = 'center';
+    }
+    for (const t of tiles) {
       const cur = t.i === G.index;
-      ctx.fillStyle = cur ? '#ffe1ee' : '#f6ead8'; roundRect(t.x, t.y, t.w, t.h, 16); ctx.fill();
+      ctx.fillStyle = cur ? '#ffe1ee' : (t.group === 'Challenge' ? '#f3e2cc' : '#f6ead8'); roundRect(t.x, t.y, t.w, t.h, 14); ctx.fill();
       if (cur) { ctx.strokeStyle = '#ff3e9b'; ctx.lineWidth = 3; ctx.stroke(); }
-      ctx.fillStyle = '#ff3e9b'; ctx.font = 'bold 30px system-ui, sans-serif';
-      ctx.fillText(String(t.i + 1), t.x + t.w / 2, t.y + 30);
-      ctx.fillStyle = '#5a4636'; ctx.font = '600 16px system-ui, sans-serif';
-      ctx.fillText(LEVELS[t.i].name, t.x + t.w / 2, t.y + 64);
-      const best = bestStars(t.i);
-      for (let s = 0; s < 3; s++) drawStar(t.x + t.w / 2 - 28 + s * 28, t.y + 96, 10, s < best);
+      ctx.fillStyle = '#ff3e9b'; ctx.font = `bold ${t.small ? 24 : 30}px system-ui, sans-serif`;
+      ctx.fillText(String(t.i + 1), t.x + t.w / 2, t.y + 24);
+      ctx.fillStyle = '#5a4636'; ctx.font = `600 ${t.small ? 11 : 16}px system-ui, sans-serif`;
+      ctx.fillText(LEVELS[t.i].name, t.x + t.w / 2, t.y + (t.small ? 52 : 58), t.w - 8);
+      const best = bestStars(t.i), sp = t.small ? 22 : 28, r = t.small ? 8 : 10;
+      for (let s = 0; s < 3; s++) drawStar(t.x + t.w / 2 - sp + s * sp, t.y + t.h - 20, r, s < best);
     }
   }
 

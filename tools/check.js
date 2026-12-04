@@ -5,7 +5,8 @@
 //   node tools/check.js 2          run level 2's tests
 //   node tools/check.js 2 cut-hippo,R3     try your own sequence on level 2 (prints Hazel's path)
 //
-// Sequence format: ids separated by commas happen one second apart; "a+b" = same instant.
+// Sequence format: ids separated by commas happen one second apart; "a+b" = same instant;
+// "id@2.35" happens at exactly 2.35 seconds (for timing puzzles).
 // Ids are the `id`s given to parts, strings and pins in levels.js. "wait" skips a second.
 // A test expecting 'miss' passes on any miss (fell, bonk, stuck, wrong-way).
 const fs = require('fs');
@@ -35,11 +36,15 @@ function build(n, over = {}) {
 function run(n, seq, over = {}, trace = false) {
   const { engine, L, step } = build(n, over);
   const groups = seq ? seq.split(',') : [];
+  // "id@2.5" happens at exactly 2.5 seconds, whatever its place in the list
+  const timed = groups.flatMap((g) => g.split('+')).filter((id) => id.includes('@'))
+    .map((tok) => { const [id, s] = tok.split('@'); return [id, Math.round(+s * 60)]; });
   const path = [];
   let outcome = null, t = 0;
-  const end = groups.length * 60 + 900;
+  const end = Math.max(groups.length * 60, ...timed.map((x) => x[1])) + 900;
   for (; t < end; t++) {
-    if (t % 60 === 0 && groups[t / 60]) for (const id of groups[t / 60].split('+')) if (id !== 'wait') NAP.act(Matter, engine.world, L, id);
+    if (t % 60 === 0 && groups[t / 60]) for (const id of groups[t / 60].split('+')) if (id !== 'wait' && !id.includes('@')) NAP.act(Matter, engine.world, L, id);
+    for (const [id, at] of timed) if (at === t) NAP.act(Matter, engine.world, L, id);
     step();
     if (trace && t % 15 === 0) path.push(`${L.hazel.position.x | 0},${L.hazel.position.y | 0}`);
     outcome = NAP.judge(Matter, L);

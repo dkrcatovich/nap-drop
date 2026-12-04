@@ -53,16 +53,32 @@
       },
 
       // Gray tote with the big pink pillow, standing on a surface whose top is at `baseY`.
+      // o.cart puts it on wheels: one body that rolls (slides) along but never tips.
       bed(x, baseY = FLOOR_Y, o = {}) {
         const toteW = o.toteW ?? 150, toteH = o.toteH ?? 50, pillowW = o.pillowW ?? 176, pillowH = o.pillowH ?? 28;
-        L.tote = M.Bodies.rectangle(x, baseY - toteH / 2, toteW, toteH, { isStatic: true, label: 'tote', friction: 0.8 });
-        const py = baseY - toteH - pillowH / 2;
+        const wheelH = o.cart ? 14 : 0;
+        const toteY = baseY - wheelH - toteH / 2, py = baseY - wheelH - toteH - pillowH / 2;
+        L.tote = M.Bodies.rectangle(x, toteY, toteW, toteH, { isStatic: !o.cart, label: 'tote', friction: 0.8 });
         L.pillow = M.Bodies.rectangle(x, py, pillowW, pillowH, {
-          isStatic: true, label: 'pillow', friction: 1, frictionStatic: 5, restitution: 0, chamfer: { radius: 14 },
+          isStatic: !o.cart, label: 'pillow', friction: 1, frictionStatic: 5, restitution: 0, chamfer: { radius: 14 },
         });
-        M.Composite.add(world, [L.tote, L.pillow]);
+        if (o.cart) {
+          L.wheels = M.Bodies.rectangle(x, baseY - wheelH / 2, toteW - 24, wheelH, { label: 'wheels', friction: o.friction ?? 0.002 });
+          L.cart = M.Body.create({ parts: [L.wheels, L.tote, L.pillow], friction: o.friction ?? 0.002, frictionStatic: 0, frictionAir: o.air ?? 0.002 });
+          M.Body.setMass(L.cart, o.mass ?? 6);
+          M.Body.setInertia(L.cart, Infinity);
+          L.cart.plugin = { kind: 'cart', id: o.id || 'cart' };
+          L.byId[L.cart.plugin.id] = L.cart;
+          M.Composite.add(world, L.cart);
+        } else M.Composite.add(world, [L.tote, L.pillow]);
         L.bedParts.push(L.tote, L.pillow);
-        L.bed = { x, w: pillowW, top: py - pillowH / 2 };
+        // where the bed is right now (it can move when it's on a cart)
+        L.bed = {
+          w: pillowW,
+          get x() { return L.pillow.position.x; },
+          get top() { return L.pillow.bounds.min.y; },
+        };
+        return L.cart || L.pillow;
       },
 
       // ---- things to draw and knock about ----
@@ -243,7 +259,8 @@
     for (const p of L.engine.pairs.list) {
       if (!p.isActive) continue;
       const a = p.bodyA.parent, b = p.bodyB.parent;
-      if (a === L.hazel) set.add(b); else if (b === L.hazel) set.add(a);
+      // add both the whole body and the part touched (the pillow is a part of a bed cart)
+      if (a === L.hazel) { set.add(b); set.add(p.bodyB); } else if (b === L.hazel) { set.add(a); set.add(p.bodyA); }
     }
     return set;
   }
@@ -276,12 +293,12 @@
     if (L.sink < 1 && now.has(L.pillow)) {
       // (getVelocity reads her real motion; h.velocity can be stale after a collision push,
       // and feeding that back in can leave her spinning on the spot.)
-      const v = M.Body.getVelocity(h);
-      M.Body.setVelocity(h, { x: v.x * L.sink, y: Math.min(v.y, 2) });
+      const v = M.Body.getVelocity(h), bv = M.Body.getVelocity(L.pillow.parent);  // (the bed may be rolling)
+      M.Body.setVelocity(h, { x: bv.x + (v.x - bv.x) * L.sink, y: Math.min(v.y, bv.y + 2) });
       M.Body.setAngularVelocity(h, M.Body.getAngularVelocity(h) * 0.8);
       // Once she's slowed down on the pillow she can't tumble any more. (Matter.js can
       // otherwise get a frictionless box stuck spinning in place on a rounded surface.)
-      if (Math.abs(v.x) < 1.5 && h.inertia !== Infinity) { L.hazelInertia = h.inertia; M.Body.setInertia(h, Infinity); }
+      if (Math.abs(v.x - bv.x) < 1.5 && h.inertia !== Infinity) { L.hazelInertia = h.inertia; M.Body.setInertia(h, Infinity); }
     } else if (L.hazelInertia && !now.has(L.pillow)) {
       M.Body.setInertia(h, L.hazelInertia); L.hazelInertia = 0;
     }
@@ -310,7 +327,9 @@
     // (only while that surface is still nearly level: wedged on a steep board is stuck)
     const onGrip = L.gripOn.some((b) => now.has(b) && Math.abs(b.angle) < ((L.gripDeg || 8) + 2) * Math.PI / 180);
     if (L.moved && !onBed && !onGrip && h.speed < 0.15) { if (++L.rest > 90) return wrong ? 'wrong-way' : 'stuck'; } else L.rest = 0;
-    if (onBed && h.speed < 0.4) { if (++L.still > 40) return 'bed'; } else L.still = 0;
+    // (speed measured against the bed, which may be rolling along)
+    const bv = L.pillow.parent.velocity, rel = Math.hypot(h.velocity.x - bv.x, h.velocity.y - bv.y);
+    if (onBed && rel < 0.4) { if (++L.still > 40) return 'bed'; } else L.still = 0;
     return null;
   }
 

@@ -5,6 +5,9 @@ Fewer taps earns more stars. Tap the grid button (top right) to pick a level; th
 
 ## The levels
 
+Levels 1-6 are **Training**: each one introduces a mechanic. Levels 7-9 are **Challenge** levels that combine
+them with timing, chain reactions, a moving bed and decoys.
+
 | # | Level | What you do | The catch |
 |---|---|---|---|
 | 1 | Tennis Ball Towers | Tap tennis balls out of two pyramids so the beam tilts | Too steep and she crashes into the tote; tilt left and she slides the wrong way |
@@ -13,6 +16,9 @@ Fewer taps earns more stars. Tap the grid button (top right) to pick a level; th
 | 4 | Laundry Lift | Take tennis balls out of the bag under the basket so the bungee lifts it, then pull the gate pin | Two balls out is too low, all four is too high: the gate jams either way |
 | 5 | Balancing Act | Lighten the left side of a seesaw so the hanging bucket (with the hippo) tips it | Clam first and she slides to the low end and pins it; remove the post and it's too steep |
 | 6 | Rube Goldberg Nap | Move the blue book, cut the rope: the ball rolls down two ramps and knocks the purple domino out from under Hazel's board | Knock out the book stack under the board and it drops too far |
+| 7 | Swing Time | Cut the tie-back so Hazel's swing goes, then cut the swing's right rope to tip her off | Only a ~0.4 s window on the first swing lands her in bed |
+| 8 | Double Bounce | Pull the pin freeing seesaw B, then drop the hippo: seesaw A throws the ball, the ball knocks a paint can off its shelf, the can lands on B and launches Hazel | Clam and books throw the ball wrong; forget the pin and B can't move |
+| 9 | Bed on Wheels | Clear the doorstop, release the bowling ball to send the bed rolling, then open Hazel's trapdoor as it passes under her | The doorstop stops the bed short; the drop has a ~0.7 s window |
 
 ## Run it
 
@@ -50,7 +56,8 @@ node tools/check.js 5 books,clam    # try your own taps, prints Hazel's path
 O='{"bedX":620}' node tools/check.js 5 books,clam   # same, with a layout value overridden
 ```
 
-Ids in a sequence are one second apart, `a+b` means the same instant, and `wait` skips a second.
+Ids in a sequence are one second apart, `a+b` means the same instant, `wait` skips a second, and `id@2.35`
+happens at exactly 2.35 seconds (for the timing levels).
 A test that expects `miss` passes on any way of missing. It needs Node.js (`brew install node`) but nothing from npm.
 
 A few physics notes, in case something feels odd:
@@ -61,4 +68,6 @@ A few physics notes, in case something feels odd:
   board sticks to whatever it rests on.
 - A hanging basket that always stays level must hang from one rope, not two: two ropes would lock the
   seesaw in place.
+- The bed can ride on a cart (`k.bed(x, y, { cart: true })`); the win check and the soft-pillow damping
+  measure Hazel's speed relative to the bed, so landing on a rolling bed works.
 - The bottom row of each tennis-ball pyramid is pinned in place so the stacks don't slowly splay apart.

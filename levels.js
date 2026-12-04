@@ -294,6 +294,163 @@
         ['stop,stopper,rope', 'miss', 'same, done first'],
       ],
     },
+    {
+      name: 'Swing Time',
+      group: 'Challenge',
+      hint: ['Let her swing, then cut a rope to tip her off.', 'Timing is everything!'],
+      par: 2,
+      gripDeg: 10,
+      layout: {
+        anchorX: 300, anchorY: 90, ropeLen: 200, pullX: 130, seatW: 110,
+        air: 0.004, bedX: 700,
+      },
+      build(k, P) {
+        k.room();
+        k.bed(P.bedX);
+        const w = P.seatW;
+        // start pulled back to the left, on the circle the rope allows
+        const dx = P.pullX - P.anchorX, ry = P.anchorY + Math.sqrt(P.ropeLen * P.ropeLen - dx * dx);
+        const rx = P.pullX;
+        // a small hanger that always stays level, and the seat under it
+        const ring = k.plank(rx, ry, w - 8, 8, { kind: 'board', density: 0.004, ghost: true, air: P.air, group: -1 });
+        k.M.Body.setInertia(ring, Infinity);
+        const sy = ry + 40;
+        const seat = k.plank(rx, sy, w, 10, { id: 'seat', grip: true, density: 0.003, group: -1, air: P.air });
+        // two short ropes hold the seat; cut the right one and the seat tips her off
+        k.string(seat, { x: -w / 2 + 6, y: -4 }, { x: -w / 2 + 6, y: 0 }, { toBody: ring, cut: false });
+        k.string(seat, { x: w / 2 - 6, y: -4 }, { x: w / 2 - 6, y: 0 }, { toBody: ring, id: 'rope' });
+        // (one rope only: the bar never tips, and two ropes to one point would lock it in place)
+        k.string(ring, { x: 0, y: 0 }, { x: P.anchorX, y: P.anchorY }, { cut: false });
+        // tied back to a hook on the wall
+        k.peg(20, ry - 40, { r: 5 });
+        k.string(ring, { x: 0, y: 0 }, { x: 20, y: ry - 40 }, { id: 'hold' });
+        k.hazel(rx, sy - 5 - 19);
+        return { rodY: P.anchorY, rodX0: P.anchorX - 60, rodX1: P.anchorX + 60, decor: { picture: false } };
+      },
+      tests: [
+        ['hold,rope@0.8', 'bed', 'cut while she swings fast toward the bed'],
+        ['hold,rope@0.65', 'bed', 'early edge of the window'],
+        ['hold,rope@1', 'bed', 'late edge of the window'],
+        ['hold,rope@0.4', 'miss', 'too early: she drops short'],
+        ['hold,rope@1.3', 'miss', 'too late: the swing is slowing down'],
+        ['rope', 'miss', 'cut before swinging: she slides off at the wall'],
+      ],
+    },
+    {
+      name: 'Double Bounce',
+      group: 'Challenge',
+      hint: ['Two seesaws: the first one throws the ball.', 'Is everything free to move?'],
+      par: 2,
+      gripDeg: 25,
+      layout: {
+        aX: 150, aY: 485, aL: 260, rodY: 90, m: 5,
+        clam: { x: 270, y: 230, d: 0.004 / 2.56 },
+        hippo: { x: 235, y: 195, d: 0.015 / 2.56 },
+        books: { x: 195, y: 155, d: 0.04 / 1.69 },
+        ballDensity: 0.001,
+        shelfX: 270, shelfY: 315, canMass: 30, canOver: 6,
+        bX: 470, bY: 500, bL: 300, hazelD: 40,
+        bedX: 730,
+      },
+      build(k, P) {
+        k.room();
+        k.bed(P.bedX);
+        // a seesaw with one end down on the floor (dir 1: right end down, -1: left end down);
+        // returns the plank and a helper to place things on it (d along it, up from its surface)
+        const seesaw = (x, y, len, id, dir = 1) => {
+          k.fulcrum(x, y + 6, 60);
+          const half = len / 2, ang = dir * Math.asin((k.FLOOR_Y - 6 - y) / half);
+          const plank = k.plank(x, y, len, 12, { id, angle: ang * 180 / Math.PI, grip: true, density: 0.002 });
+          k.pin(plank, x, y);
+          const at = (d, up) => ({ x: x + Math.cos(ang) * d + Math.sin(ang) * up, y: y + Math.sin(ang) * d - Math.cos(ang) * up, ang });
+          return { plank, at, half };
+        };
+        const A = seesaw(P.aX, P.aY, P.aL, 'seesawA', -1);
+        const B = seesaw(P.bX, P.bY, P.bL, 'seesawB');
+        // the ball waits in A's spoon (low left end)
+        const bp = A.at(-A.half + 40, 6 + 18);
+        const shot = k.ball(bp.x, bp.y, { id: 'shot', tap: false, density: P.ballDensity * P.m });
+        shot.collisionFilter.group = -9;   // flies straight past the hanging toys
+        const lp0 = A.at(-A.half + 5, 6 + 9);
+        k.weld(k.box('lip', lp0.x, lp0.y, 8, 18, { angle: lp0.ang * 180 / Math.PI, density: 0.002 }), A.plank);
+        // a heavy paint can on a wall shelf, right at the edge over B's raised end
+        const shelf = k.plank(P.shelfX - 25, P.shelfY, 70, 10, { fixed: true, kind: 'shelf' });
+        const can = k.box('paintcan', P.shelfX + P.canOver, P.shelfY - 5 - 20, 34, 40, { id: 'can', friction: 0.3 });
+        k.M.Body.setMass(can, P.canMass);
+        for (const body of [shelf, can]) body.collisionFilter.mask = 0xffff & ~0x0004;   // falling toys pass by
+        // B is pinned so it can't move yet
+        const lp = B.at(B.half - 14, 0);
+        k.pin(B.plank, lp.x, lp.y, { pull: true, id: 'lock' });
+        const hp = B.at(B.half - P.hazelD, 6 + 20);
+        k.hazel(hp.x, hp.y);
+        k.M.Body.setAngle(k.L.hazel, hp.ang);
+        const hang = (kind, Q) => {
+          const b = kind === 'books'
+            ? k.box('books', Q.x, Q.y, 60, 44, { id: kind, ghost: true })
+            : k.toy(kind, Q.x, Q.y, { id: kind, ghost: true, size: 1.6 });
+          k.M.Body.setDensity(b, Q.d * P.m);
+          k.M.Body.setInertia(b, Infinity);   // lands flat, so the throw is the same every time
+          b.collisionFilter.group = -9;
+          b.collisionFilter.category = 0x0004;   // falling toys pass the shelf and can
+          k.string(b, { x: 0, y: -b.plugin.h / 2 }, { x: Q.x, y: P.rodY }, { id: 'cut-' + kind });
+        };
+        hang('clam', P.clam);
+        hang('hippo', P.hippo);
+        hang('books', P.books);
+        return { rodY: P.rodY, rodX0: 160, rodX1: 300, decor: { picture: false } };
+      },
+      tests: [
+        ['lock,cut-hippo', 'bed', 'free seesaw B, then drop the hippo: ball knocks the can, can launches Hazel'],
+        ['cut-hippo,lock', 'bed', 'pulling the pin while the ball is flying works too'],
+        ['cut-hippo', 'miss', 'forgot the pin: the can lands on a locked seesaw'],
+        ['lock,cut-clam', null, 'the clam barely lifts the ball'],
+        ['lock,cut-books', null, 'the books throw the ball right over the can'],
+      ],
+    },
+    {
+      name: 'Bed on Wheels',
+      group: 'Challenge',
+      hint: ['The bed rolls! Get it under Hazel as she drops.', 'Not everything here helps.'],
+      par: 3,
+      gripDeg: 10,
+      layout: {
+        cartX: 300, cartMass: 6, cartFriction: 0.004,
+        swingX: 200, swingY: 60, swingLen: 430, pullX: -160, ballR: 30, ballDensity: 0.03,
+        shelfX: 470, shelfY: 230, shelfW: 150, stopX: 420,
+      },
+      build(k, P) {
+        k.room();
+        // the bed cart waits on the floor at the left
+        k.bed(P.cartX, k.FLOOR_Y, { cart: true, toteH: 34, pillowH: 24, mass: P.cartMass, friction: P.cartFriction });
+        // a heavy ball on a long rope, pulled back and tied to a hook; let it go and it whacks the cart
+        const dx = P.pullX, dy = Math.sqrt(P.swingLen * P.swingLen - dx * dx);
+        const wx = P.swingX + dx, wy = P.swingY + dy;
+        const wb = k.M.Bodies.circle(wx, wy, P.ballR, { density: P.ballDensity, frictionAir: 0.002, restitution: 0.3 });
+        wb.plugin = { kind: 'wrecker', r: P.ballR, id: 'wrecker' };
+        k.M.Composite.add(k.L.engine.world, wb); k.L.parts.push(wb); k.L.byId.wrecker = wb;
+        k.string(wb, { x: 0, y: 0 }, { x: P.swingX, y: P.swingY }, { cut: false });
+        k.peg(12, wy - 40, { r: 5 });
+        k.string(wb, { x: 0, y: 0 }, { x: 12, y: wy - 40 }, { id: 'leash' });
+        // a doorstop on the floor that would stop the cart too early
+        k.box('doorstop', P.stopX, k.FLOOR_Y - 14, 30, 28, { id: 'doorstop', tap: true, fixed: true });
+        // Hazel's shelf on the right: a trapdoor hinged on its left, held up by a pin on its right
+        k.box('post', P.shelfX - P.shelfW / 2 - 8, P.shelfY + 20, 16, 60, { fixed: true });
+        const door = k.plank(P.shelfX, P.shelfY, P.shelfW, 12, { id: 'door', grip: true, density: 0.002 });
+        k.pin(door, P.shelfX - P.shelfW / 2 + 6, P.shelfY);
+        k.pin(door, P.shelfX + P.shelfW / 2 - 8, P.shelfY, { pull: true, id: 'trap' });
+        k.hazel(P.shelfX + 10, P.shelfY - 6 - 20);
+        return { rodY: P.swingY, rodX0: P.swingX - 60, rodX1: P.swingX + 60, decor: { picture: true, pictureX: 650, pictureY: 150, window: false } };
+      },
+      tests: [
+        ['doorstop,leash,trap@2', 'bed', 'clear the doorstop, let the ball go, drop her as the bed rolls in'],
+        ['doorstop,leash,trap@1.7', 'bed', 'early edge'],
+        ['doorstop,leash,trap@2.3', 'bed', 'late edge'],
+        ['doorstop,leash,trap@1.4', 'miss', 'too early: the bed isn\'t there yet'],
+        ['doorstop,leash,trap@2.7', 'miss', 'too late: the bed has rolled past'],
+        ['leash,trap@2.5', 'miss', 'the doorstop stops the bed short'],
+        ['trap', 'miss', 'dropping her straight away'],
+      ],
+    },
   ];
 
   window.NAP_LEVELS = LEVELS;
