@@ -469,6 +469,14 @@
         ctx.beginPath(); ctx.moveTo(b.x, b.y);
         for (let i = 1; i < n; i++) ctx.lineTo(b.x + dx * i + (i % 2 ? px : -px), b.y + dy * i + (i % 2 ? py : -py));
         ctx.lineTo(a.x, a.y); ctx.stroke();
+      } else if (!s.cut) {
+        // ropes you can't cut are drawn as a metal chain, so they look different
+        const len = Math.hypot(a.x - b.x, a.y - b.y) || 1, n = Math.max(2, Math.round(len / 7));
+        ctx.strokeStyle = '#7d8590'; ctx.lineWidth = 2;
+        for (let i = 0; i < n; i++) {
+          const x = b.x + (a.x - b.x) * (i + 0.5) / n, y = b.y + (a.y - b.y) * (i + 0.5) / n;
+          ctx.beginPath(); ctx.ellipse(x, y, 4.2, 2.2, Math.atan2(a.y - b.y, a.x - b.x) + (i % 2 ? Math.PI / 2 : 0), 0, Math.PI * 2); ctx.stroke();
+        }
       } else {
         ctx.strokeStyle = '#efe6d2'; ctx.lineWidth = 3.2;
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
