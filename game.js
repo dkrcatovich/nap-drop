@@ -218,7 +218,8 @@
   });
   window.addEventListener('pointerup', () => { drag = null; });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'r' || e.key === 'R') startLevel(G.index);
+    // Space or R restarts the level right away (like the round arrow button)
+    if (e.key === ' ' || e.key === 'r' || e.key === 'R') { e.preventDefault(); startLevel(G.index); }
     if (e.key === 'n' || e.key === 'N') startLevel((G.index + 1) % LEVELS.length);
   });
 

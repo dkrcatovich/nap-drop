@@ -2,6 +2,7 @@
 
 A physics puzzle starring Hazel. Get her into her nap bed: the big pink pillow on top of the gray storage tote.
 Fewer taps earns more stars. Tap the grid button (top right) to pick a level; the URL hash (`#3`) also jumps to one.
+On a keyboard, Space (or R) restarts the level instantly and N skips to the next one.
 
 ## The levels
 
