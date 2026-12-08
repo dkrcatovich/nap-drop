@@ -50,7 +50,10 @@
   let G = null;          // everything about the current attempt (like a Python dataclass instance)
   let menuOpen = false;  // the level picker
 
-  function startLevel(index) {
+  // keep: on a retry of a build level, the boards stay where the player put them
+  function startLevel(index, keep = false) {
+    const kept = keep && G && G.index === index && G.L.pieces
+      ? G.L.pieces.map((b) => [b.plugin.id, b.position.x, b.position.y, b.angle * 180 / Math.PI, b.plugin.placed]) : [];
     const level = LEVELS[index];
     const engine = M.Engine.create();
     const k = NAP.makeKit(M, engine);
@@ -64,7 +67,12 @@
     store.set('last', index);
     menuOpen = false;
     for (let i = 0; i < 120; i++) physicsStep();   // let everything settle before the player sees it
+    for (const [id, x, y, a, placed] of kept) if (placed) NAP.place(M, G.L, id, x, y, a);
+    countBoards();
   }
+  // In a build level, the tap count is the number of boards placed.
+  function countBoards() { if (G.L.pieces) G.taps = G.L.pieces.filter((b) => b.plugin.placed).length; }
+  const retry = () => startLevel(G.index, true);
 
   function physicsStep() {
     NAP.grip(M, G.L, G.level.gripDeg);
@@ -146,6 +154,7 @@
       const inside = b.circleRadius ? Math.hypot(b.position.x - p.x, b.position.y - p.y) < b.circleRadius + 8
         : M.Vertices.contains(b.vertices, p) || M.Query.point([b], p).length > 0 ||
           Math.hypot(b.position.x - p.x, b.position.y - p.y) < 14;
+      if (inside && b.plugin.magnet) { NAP.toggleMagnet(G.L, b); G.taps++; G.puffs.push({ x: b.position.x, y: b.position.y, r: 18, life: 12 }); return true; }
       if (inside) { knock(b); return true; }
     }
     for (const pin of G.L.pins) {
@@ -164,15 +173,16 @@
   const hit = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const RESET_BTN = { x: W - 64, y: 14, w: 50, h: 50 };
   const MENU_BTN = { x: W - 124, y: 14, w: 50, h: 50 };
+  const GO_BTN = { x: W / 2 - 50, y: 72, w: 100, h: 44, label: 'Go!' };
   function overlayButtons() {
     if (G.phase === 'won') {
       const hasNext = G.index < LEVELS.length - 1;
       return hasNext
-        ? [{ x: W / 2 - 190, y: 270, w: 170, h: 56, label: 'Replay', go: () => startLevel(G.index), alt: true },
+        ? [{ x: W / 2 - 190, y: 270, w: 170, h: 56, label: 'Replay', go: retry, alt: true },
            { x: W / 2 + 20, y: 270, w: 170, h: 56, label: 'Next level', go: () => startLevel(G.index + 1) }]
-        : [{ x: W / 2 - 110, y: 270, w: 220, h: 56, label: 'Play again', go: () => startLevel(G.index) }];
+        : [{ x: W / 2 - 110, y: 270, w: 220, h: 56, label: 'Play again', go: retry }];
     }
-    return [{ x: W / 2 - 110, y: 270, w: 220, h: 56, label: 'Try again', go: () => startLevel(G.index) }];
+    return [{ x: W / 2 - 110, y: 270, w: 220, h: 56, label: 'Try again', go: retry }];
   }
   // Tiles for the level picker, in two sections: Training (small tiles) and Challenge.
   function menuTiles() {
@@ -198,17 +208,57 @@
       if (tile) startLevel(tile.i); else menuOpen = false;
       return;
     }
-    if (hit(RESET_BTN, p)) { startLevel(G.index); return; }
+    if (hit(RESET_BTN, p)) { retry(); return; }
     if (hit(MENU_BTN, p)) { menuOpen = true; return; }
     if (G.phase !== 'play') {
       if (G.phaseT > 95) { const b = overlayButtons().find((r) => hit(r, p)); if (b) b.go(); }
       return;
     }
+    if (G.L.held) {
+      if (hit(GO_BTN, p)) { NAP.go(M, G.L); return; }
+      const b = pieceAt(p);
+      if (b) drag = b.hand ? { rotate: b.piece } : { move: b.piece, dx: b.piece.position.x - p.x, dy: b.piece.position.y - p.y };
+      return;
+    }
     if (!tapAt(p)) drag = p;
   });
+  // Build mode: which board (or its turning dot) is under point p?
+  const handle = (b) => ({ x: b.position.x + Math.cos(b.angle) * (b.plugin.w / 2 + 14), y: b.position.y + Math.sin(b.angle) * (b.plugin.w / 2 + 14) });
+  function pieceAt(p) {
+    for (const b of [...G.L.pieces].reverse()) {
+      const q = handle(b);
+      if (Math.hypot(q.x - p.x, q.y - p.y) < 16) return { piece: b, hand: true };
+    }
+    for (const b of [...G.L.pieces].reverse()) {
+      const c = Math.cos(b.angle), sn = Math.sin(b.angle), dx = p.x - b.position.x, dy = p.y - b.position.y;
+      if (Math.abs(dx * c + dy * sn) < b.plugin.w / 2 + 6 && Math.abs(-dx * sn + dy * c) < 16) return { piece: b };
+    }
+    return null;
+  }
+  const deg = (b) => b.angle * 180 / Math.PI;
+  function turnTo(b, a) {
+    a = ((a + 90) % 180 + 180) % 180 - 90;                     // a board looks the same turned 180 degrees
+    a = Math.max(-80, Math.min(80, Math.round(a / 5) * 5));     // snap to 5 degrees
+    NAP.place(M, G.L, b.plugin.id, b.position.x, b.position.y, a);
+    countBoards();
+  }
+  canvas.addEventListener('wheel', (e) => {
+    if (!G.L.held) return;
+    const b = pieceAt(toWorld(e.clientX, e.clientY));
+    if (b) { e.preventDefault(); turnTo(b.piece, deg(b.piece) + (e.deltaY > 0 ? 5 : -5)); }
+  }, { passive: false });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag || G.phase !== 'play') return;
     const p = toWorld(e.clientX, e.clientY);
+    if (drag.move) {
+      const x = Math.max(20, Math.min(W - 20, p.x + drag.dx)), y = Math.max(80, Math.min(FLOOR_Y - 8, p.y + drag.dy));
+      NAP.place(M, G.L, drag.move.plugin.id, x, y, deg(drag.move)); countBoards(); return;
+    }
+    if (drag.rotate) {
+      const b = drag.rotate;
+      turnTo(b, Math.atan2(p.y - b.position.y, p.x - b.position.x) * 180 / Math.PI); return;
+    }
+    if (G.L.held) return;
     for (const s of [...G.L.strings]) {
       if (!s.cut) continue;
       const [a, b] = ends(s);
@@ -219,7 +269,9 @@
   window.addEventListener('pointerup', () => { drag = null; });
   window.addEventListener('keydown', (e) => {
     // Space or R restarts the level right away (like the round arrow button)
-    if (e.key === ' ' || e.key === 'r' || e.key === 'R') { e.preventDefault(); startLevel(G.index); }
+    // (in a build level the boards stay put; the grid menu starts the level fresh)
+    if (e.key === ' ' || e.key === 'r' || e.key === 'R') { e.preventDefault(); retry(); }
+    if (e.key === 'Enter' && G.L.held) NAP.go(M, G.L);
     if (e.key === 'n' || e.key === 'N') startLevel((G.index + 1) % LEVELS.length);
   });
 
@@ -412,6 +464,39 @@
         ctx.strokeStyle = '#8e2a20'; ctx.lineWidth = 1.5; ctx.stroke();
         break;
       }
+      case 'piece': {
+        drawWood(P.w, P.h, '#e0a868');
+        if (!P.placed) { ctx.strokeStyle = 'rgba(90,70,54,0.6)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeRect(-P.w / 2 - 3, -P.h / 2 - 3, P.w + 6, P.h + 6); ctx.setLineDash([]); }
+        if (G.L.held) {
+          // the turning dot at the right end
+          ctx.strokeStyle = '#ff3e9b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(P.w / 2, 0); ctx.lineTo(P.w / 2 + 8, 0); ctx.stroke();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(P.w / 2 + 14, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(P.w / 2 + 14, 0, 3.5, -0.5, 2.6); ctx.stroke();
+        }
+        break;
+      }
+      case 'magnet': {
+        const on = P.magnet.on, w = P.w, h = P.h;
+        if (on) {   // how far it reaches, along the rail
+          ctx.strokeStyle = 'rgba(80,140,255,0.45)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+          ctx.beginPath(); ctx.moveTo(-P.magnet.range, 40); ctx.lineTo(P.magnet.range, 40); ctx.stroke(); ctx.setLineDash([]);
+          for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * P.magnet.range, 32); ctx.lineTo(sx * P.magnet.range, 48); ctx.stroke(); }
+        }
+        if (on) {   // field lines
+          ctx.strokeStyle = 'rgba(80,140,255,0.35)'; ctx.lineWidth = 2;
+          for (let i = 1; i <= 3; i++) { const r = 10 + i * 12 + (G.t % 30) / 3; ctx.beginPath(); ctx.arc(0, h / 2, r, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); }
+        }
+        ctx.fillStyle = on ? '#e0453a' : '#9a6b66'; roundRect(-w / 2, -h / 2, w, h, 6); ctx.fill();
+        ctx.fillStyle = '#d8dde3'; ctx.fillRect(-w / 2, h / 2 - 9, w / 2 - 4, 9); ctx.fillRect(4, h / 2 - 9, w / 2 - 4, 9);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(on ? 'ON' : 'OFF', 0, -3);
+        break;
+      }
+      case 'trolley': {
+        ctx.fillStyle = '#8d959d'; roundRect(-P.w / 2, -P.h / 2, P.w, P.h, 4); ctx.fill();
+        ctx.fillStyle = '#333'; for (const x of [-P.w / 4, P.w / 4]) { ctx.beginPath(); ctx.arc(x, P.h / 2, 5, 0, Math.PI * 2); ctx.fill(); }
+        break;
+      }
       case 'domino': drawBook(P.w, P.h, '#8e5bb5'); break;
       case 'post': ctx.rotate(Math.PI / 2); drawWood(P.h, P.w, '#b98352'); break;
       case 'plank': case 'shelf': case 'board': case 'ramp': drawWood(P.w, P.h, kind === 'shelf' ? '#b98352' : '#c8905a'); break;
@@ -563,12 +648,13 @@
     ctx.font = 'bold 22px system-ui, sans-serif';
     ctx.fillText(`${G.index + 1}. ${G.level.name}`, 20, 30);
     ctx.font = '600 17px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
-    ctx.fillText(`Taps: ${G.taps}`, 20, 56);
-    if (G.phase === 'play' && G.taps === 0 && G.level.hint) {
+    ctx.fillText(`${G.L.pieces ? "Boards" : "Taps"}: ${G.taps}`, 20, 56);
+    if (G.phase === 'play' && (G.taps === 0 || G.L.held) && G.level.hint) {
       ctx.textAlign = 'center'; ctx.font = '600 17px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
       ctx.fillText(G.level.hint[0], W / 2 + 40, 28);
       ctx.fillText(G.level.hint[1], W / 2 + 40, 52);
     }
+    if (G.L.held && G.phase === 'play') pinkButton(GO_BTN);
     // reset button
     roundButton(RESET_BTN);
     ctx.strokeStyle = '#ff3e9b'; ctx.lineWidth = 4;

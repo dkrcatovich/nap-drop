@@ -451,6 +451,92 @@
         ['trap', 'miss', 'dropping her straight away'],
       ],
     },
+    {
+      name: 'Ramp Builder',
+      group: 'Challenge',
+      hint: ['Drag the boards into place (drag the dot to turn them).', 'Then press Go!'],
+      par: 2,
+      layout: {
+        shelfX: 190, shelfY: 170, shelfL: 160, shelfAngle: -12,
+        caseX: 420, caseW: 110, caseTop: 290,
+        bedX: 675,
+        pieces: { long: 200, short: 140 },
+      },
+      build(k, P) {
+        k.room();
+        k.bed(P.bedX);
+        // Hazel's shelf, high up, sloping the wrong way (down to the left)
+        const a = P.shelfAngle * Math.PI / 180, sx = P.shelfX;
+        k.plank(sx, P.shelfY, P.shelfL, 12, { fixed: true, kind: 'shelf', angle: P.shelfAngle });
+        k.box('post', sx + P.shelfL / 2 - 4, P.shelfY - 22, 10, 36, { fixed: true });   // a bracket on the wall
+        k.hazel(sx + 30, P.shelfY - Math.tan(a) * 30 - 6 - 19);
+        k.M.Body.setAngle(k.L.hazel, a);
+        k.holdHazel();
+        // a tall bookcase in the way
+        const cs = k.box('dresser', P.caseX, (P.caseTop + k.FLOOR_Y) / 2, P.caseW, k.FLOOR_Y - P.caseTop, { fixed: true });
+        k.L.bedParts.push(cs);
+        // the boards wait in a rack on the wall
+        k.piece('long', 560, 110, P.pieces.long);
+        k.piece('short', 560, 150, P.pieces.short);
+        return { decor: { picture: false, window: false } };
+      },
+      tests: [
+        ['long=100/250/16+short=300/300/0+go', 'bed', 'long board turns her around, short one bridges to the bookcase'],
+        ['long=130/250/16+short=300/300/0+go', 'bed', 'a little further right works too'],
+        ['short=100/250/8+long=300/260/0+go', 'bed', 'or the other way round'],
+        ['go', 'miss', 'no boards: she slides off the wrong way'],
+        ['long=100/250/16+go', 'miss', 'one board turns her around but she hits the bookcase'],
+      ],
+    },
+    {
+      name: 'Magnet Crane',
+      group: 'Challenge',
+      hint: ['Tap magnets to switch them on and off.', 'A magnet only reaches so far.'],
+      par: 5,
+      layout: {
+        railY: 130, magY: 82, mags: [120, 340, 550], range: 260, pull: 2.5,
+        trolleyMass: 4, basketY: 330, basketW: 130, basketH: 56, tilt: 10,
+        bedX: 690,
+      },
+      build(k, P) {
+        k.room();
+        k.bed(P.bedX);
+        // the ceiling rail, with stops at both ends
+        k.plank(400, P.railY, 720, 10, { fixed: true, kind: 'shelf', friction: 0.02 });
+        k.box('post', 45, P.railY - 14, 10, 20, { fixed: true });
+        k.box('post', 755, P.railY - 14, 10, 20, { fixed: true });
+        // three magnets hang from the ceiling above it; the first one starts on
+        P.mags.forEach((x, i) => {
+          k.box('post', x, (P.magY - 15) / 2, 6, P.magY - 15, { fixed: true });
+          k.magnet('m' + (i + 1), x, P.magY, { on: i === 0, range: P.range, pull: P.pull });
+        });
+        // the metal trolley rides on the rail
+        const tx = P.mags[0];
+        const trolley = k.box('trolley', tx, P.railY - 5 - 9, 54, 18, { id: 'trolley', friction: 0.02, air: 0.02 });
+        trolley.frictionStatic = 0;
+        k.M.Body.setMass(trolley, P.trolleyMass);
+        k.M.Body.setInertia(trolley, Infinity);
+        trolley.plugin.metal = true; trolley.plugin.rail = true;
+        // Hazel's basket hangs under it on a chain, with a gate held shut by a pin
+        const bx = tx, by = P.basketY, w = P.basketW, h = P.basketH;
+        const basket = k.basket(bx, by, w, h, { id: 'basket', density: 0.002, tilt: P.tilt, open: true, group: -1, upright: true });
+        basket.frictionAir = 0.03;
+        const gate = k.plank(bx + w / 2 - 4, by, 8, h, { kind: 'board', id: 'gate', density: 0.002, group: -1, air: 0.03 });
+        k.join(gate, basket, bx + w / 2 - 4, by - h / 2 + 4);
+        k.join(gate, basket, bx + w / 2 - 4, by + h / 2 - 14, { pull: true, id: 'pin' });
+        k.string(basket, { x: 0, y: -h / 2 }, { x: 0, y: 9 }, { toBody: trolley, cut: false });
+        k.hazel(bx - 12, by + 2);
+        return { decor: { picture: true, pictureX: 120, pictureY: 300, window: false } };
+      },
+      tests: [
+        ['m2,m1,wait,wait,wait,wait,m3,m2,wait,wait,wait,wait,pin', 'bed', 'hand the trolley from magnet to magnet, then open the gate'],
+        ['m2,m1,m3,m2,wait,wait,wait,wait,wait,wait,pin', 'miss', 'too hasty: m2 goes off before the trolley reaches it, and m3 is out of reach'],
+        ['m2,m1,wait,wait,wait,wait,m3,wait,wait,wait,wait,pin', 'miss', 'two magnets on: the trolley parks halfway between'],
+        ['m3,m1,wait,wait,wait,wait,pin', 'miss', 'the far magnet is out of reach'],
+        ['m2,m1,wait,wait,wait,wait,pin', 'miss', 'opening the gate at the middle magnet'],
+        ['m2,m1,m3,m2,pin', 'miss', 'opening the gate while the basket is still moving'],
+      ],
+    },
   ];
 
   window.NAP_LEVELS = LEVELS;

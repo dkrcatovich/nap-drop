@@ -6,7 +6,7 @@ On a keyboard, Space (or R) restarts the level instantly and N skips to the next
 
 ## The levels
 
-Levels 1-6 are **Training**: each one introduces a mechanic. Levels 7-9 are **Challenge** levels that combine
+Levels 1-6 are **Training**: each one introduces a mechanic. Levels 7-11 are **Challenge** levels that combine
 them with timing, chain reactions, a moving bed and decoys.
 
 | # | Level | What you do | The catch |
@@ -20,6 +20,8 @@ them with timing, chain reactions, a moving bed and decoys.
 | 7 | Swing Time | Cut the tie-back so Hazel's swing goes, then cut the swing's right rope to tip her off | Only a ~0.4 s window on the first swing lands her in bed |
 | 8 | Double Bounce | Pull the pin freeing seesaw B, then drop the hippo: seesaw A throws the ball, the ball knocks a paint can off its shelf, the can lands on B and launches Hazel | Clam and books throw the ball wrong; forget the pin and B can't move |
 | 9 | Bed on Wheels | Clear the doorstop, release the bowling ball to send the bed rolling, then open Hazel's trapdoor as it passes under her | The doorstop stops the bed short; the drop has a ~0.7 s window |
+| 10 | Ramp Builder | Drag two boards into place (drag the pink dot or use the scroll wheel to turn them), then press Go | Her shelf slopes the wrong way and a bookcase is in the way; Space retries with your boards kept |
+| 11 | Magnet Crane | Tap ceiling magnets on and off to hand the trolley from one to the next, then pull the gate pin over the bed | A magnet only reaches so far; two on at once parks the trolley halfway |
 
 ## Run it
 
@@ -58,7 +60,8 @@ O='{"bedX":620}' node tools/check.js 5 books,clam   # same, with a layout value 
 ```
 
 Ids in a sequence are one second apart, `a+b` means the same instant, `wait` skips a second, and `id@2.35`
-happens at exactly 2.35 seconds (for the timing levels).
+happens at exactly 2.35 seconds (for the timing levels). In build levels, `long=100/250/16` places the board
+`long` at x 100, y 250, turned 16 degrees, and `go` lets Hazel go.
 A test that expects `miss` passes on any way of missing. It needs Node.js (`brew install node`) but nothing from npm.
 
 A few physics notes, in case something feels odd:
@@ -69,6 +72,8 @@ A few physics notes, in case something feels odd:
   board sticks to whatever it rests on.
 - A hanging basket that always stays level must hang from one rope, not two: two ropes would lock the
   seesaw in place.
+- Magnets (`k.magnet`) pull bodies marked `plugin.metal`; a body with `plugin.rail` is only pulled sideways.
+  Magnetism isn't built into Matter.js, so `magnetForces()` in kit.js applies the pull every step.
 - The bed can ride on a cart (`k.bed(x, y, { cart: true })`); the win check and the soft-pillow damping
   measure Hazel's speed relative to the bed, so landing on a rolling bed works.
 - The bottom row of each tennis-ball pyramid is pinned in place so the stacks don't slowly splay apart.

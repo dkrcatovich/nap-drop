@@ -221,6 +221,34 @@
         }
       },
 
+      // ---- build mode ----
+      // A board the player drags into place before pressing Go. It waits at (x, y) in the tray.
+      // Once placed it is fixed (static); Hazel slides on it without grip.
+      piece(id, x, y, w, o = {}) {
+        const b = M.Bodies.rectangle(x, y, w, o.h || 12, { isStatic: true, friction: 0, frictionStatic: 0, angle: (o.angle || 0) * Math.PI / 180 });
+        add(b, o.kind || 'piece', { id, w, h: o.h || 12 });
+        b.plugin.piece = true; b.plugin.home = { x, y, angle: b.angle };
+        b.collisionFilter.mask = 0;          // ghosts while in the tray; solid once placed
+        L.pieces = L.pieces || [];
+        L.pieces.push(b);
+        return b;
+      },
+      // Hazel waits, frozen, until the player presses Go.
+      holdHazel() { L.held = true; M.Body.setStatic(L.hazel, true); },
+
+      // ---- magnets ----
+      // A magnet the player switches on and off by tapping it. Bodies with plugin.metal are
+      // pulled toward it while it's on (only sideways if they also have plugin.rail).
+      magnet(id, x, y, o = {}) {
+        const b = M.Bodies.rectangle(x, y, o.w || 44, o.h || 30, { isStatic: true });
+        add(b, 'magnet', { id, tap: true, w: o.w || 44, h: o.h || 30 });
+        b.plugin.magnet = { on: !!o.on, range: o.range ?? 200, pull: o.pull ?? 1 };
+        b.collisionFilter.mask = o.solid ? 0xffff : 0;
+        L.magnets = L.magnets || [];
+        L.magnets.push(b);
+        return b;
+      },
+
       done(extra = {}) { return Object.assign(L, extra); },
     };
     return kit;
@@ -243,8 +271,48 @@
     L.pins = L.pins.filter((x) => x !== p);
   }
   // Perform an action by id: a part is knocked out, a string is cut, a pin is pulled.
+  // Put a build-mode piece at (x, y), turned `deg` degrees. Allowed only before Go.
+  function place(M, L, id, x, y, deg = 0) {
+    const b = L.byId[id];
+    if (!L.held || !b || !b.plugin.piece) return false;
+    M.Body.setPosition(b, { x, y });
+    M.Body.setAngle(b, deg * Math.PI / 180);
+    const h = b.plugin.home;
+    b.plugin.placed = Math.hypot(x - h.x, y - h.y) > 4 || Math.abs(b.angle - h.angle) > 0.01;
+    b.collisionFilter.mask = b.plugin.placed ? 0xffff : 0;
+    return true;
+  }
+  // Let Hazel go (the Go button).
+  function go(M, L) {
+    if (!L.held) return;
+    L.held = false;
+    M.Body.setStatic(L.hazel, false);
+    M.Body.setVelocity(L.hazel, { x: 0, y: 0 });
+  }
+  // Magnets: pull metal bodies. A spring near the magnet's center, a steady pull further out,
+  // nothing beyond its range. Called every step from grip().
+  function magnetForces(M, L) {
+    if (!L.magnets) return;
+    const metal = L.parts.filter((b) => b.plugin.metal);
+    for (const m of L.magnets) {
+      const mg = m.plugin.magnet;
+      if (!mg.on) continue;
+      for (const b of metal) {
+        const dx = m.position.x - b.position.x, dy = b.plugin.rail ? 0 : m.position.y - b.position.y;
+        const d = Math.hypot(dx, dy);
+        if (d > mg.range || d < 0.01) continue;
+        const a = 0.0006 * mg.pull * Math.min(1, d / 40);   // gravity is 0.001 on this scale
+        M.Body.applyForce(b, b.position, { x: b.mass * a * dx / d, y: b.mass * a * dy / d });
+        if (d < 60) M.Body.setVelocity(b, { x: b.velocity.x * 0.96, y: b.velocity.y * 0.96 });  // settles
+      }
+    }
+  }
+  function toggleMagnet(L, m) { m.plugin.magnet.on = !m.plugin.magnet.on; }
+
   function act(M, world, L, id) {
+    if (id === 'go') return go(M, L);
     const t = L.byId[id];
+    if (t && t.plugin && t.plugin.magnet) return toggleMagnet(L, t);
     if (!t) throw new Error('No such thing: ' + id);
     if (t.c && t.kind === 'pin') pullPin(M, world, L, t);
     else if (t.c) cutString(M, world, L, t);
@@ -269,6 +337,8 @@
   // and we hold her in place ourselves while she's on a surface flatter than `gripDeg`.
   // Call once per physics step (like a per-frame callback in pygame).
   function grip(M, L, gripDeg = 8) {
+    magnetForces(M, L);
+    if (L.held) return;
     const h = L.hazel, now = touching(L);
     L.gripDeg = gripDeg;
     let held = null;
@@ -309,6 +379,7 @@
   // 'wrong-way', 'fell', 'bonk' (crashed into the side of the bed) or 'stuck'.
   // Like a Python generator that keeps state between calls, it stores its counters on L.
   function judge(M, L) {
+    if (L.held) return null;
     const h = L.hazel, bed = L.bed, pb = L.pillow.bounds, now = touching(L);
     if (L.still === undefined) Object.assign(L, { still: 0, rest: 0, moved: false });
     const onBed = Math.abs(h.position.x - bed.x) < bed.w / 2 && h.position.y < bed.top + 5 && h.position.y > bed.top - 60;
@@ -333,5 +404,5 @@
     return null;
   }
 
-  window.NAP = { FLOOR_Y, BALL_R, makeKit, act, touching, removePart, cutString, pullPin, grip, judge };
+  window.NAP = { FLOOR_Y, BALL_R, makeKit, act, place, go, toggleMagnet, touching, removePart, cutString, pullPin, grip, judge };
 })();

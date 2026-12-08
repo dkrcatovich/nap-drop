@@ -6,7 +6,8 @@
 //   node tools/check.js 2 cut-hippo,R3     try your own sequence on level 2 (prints Hazel's path)
 //
 // Sequence format: ids separated by commas happen one second apart; "a+b" = same instant;
-// "id@2.35" happens at exactly 2.35 seconds (for timing puzzles).
+// "id@2.35" happens at exactly 2.35 seconds (for timing puzzles); "piece=x/y/deg" places a
+// build-mode piece and "go" lets Hazel go.
 // Ids are the `id`s given to parts, strings and pins in levels.js. "wait" skips a second.
 // A test expecting 'miss' passes on any miss (fell, bonk, stuck, wrong-way).
 const fs = require('fs');
@@ -41,10 +42,15 @@ function run(n, seq, over = {}, trace = false) {
     .map((tok) => { const [id, s] = tok.split('@'); return [id, Math.round(+s * 60)]; });
   const path = [];
   let outcome = null, t = 0;
+  // "plank1=300/420/15" places a build-mode piece at x 300, y 420, turned 15 degrees
+  const doIt = (id) => {
+    if (id.includes('=')) { const [pid, v] = id.split('='); const [x, y, a] = v.split('/').map(Number); NAP.place(Matter, L, pid, x, y, a || 0); }
+    else NAP.act(Matter, engine.world, L, id);
+  };
   const end = Math.max(groups.length * 60, ...timed.map((x) => x[1])) + 900;
   for (; t < end; t++) {
-    if (t % 60 === 0 && groups[t / 60]) for (const id of groups[t / 60].split('+')) if (id !== 'wait' && !id.includes('@')) NAP.act(Matter, engine.world, L, id);
-    for (const [id, at] of timed) if (at === t) NAP.act(Matter, engine.world, L, id);
+    if (t % 60 === 0 && groups[t / 60]) for (const id of groups[t / 60].split('+')) if (id !== 'wait' && !id.includes('@')) doIt(id);
+    for (const [id, at] of timed) if (at === t) doIt(id);
     step();
     if (trace && t % 15 === 0) path.push(`${L.hazel.position.x | 0},${L.hazel.position.y | 0}`);
     outcome = NAP.judge(Matter, L);
