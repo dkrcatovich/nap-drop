@@ -454,10 +454,10 @@
     {
       name: 'Ramp Builder',
       group: 'Challenge',
-      hint: ['Drag the boards into place (drag the dot to turn them).', 'Then press Go!'],
-      par: 2,
+      hint: ['Drag a board (its pink dot turns it), then press Go!', 'Can you do it with just one board?'],
+      par: 1,
       layout: {
-        shelfX: 190, shelfY: 170, shelfL: 160, shelfAngle: -12,
+        shelfX: 110, shelfY: 170, shelfL: 160, shelfAngle: 12,
         caseX: 420, caseW: 110, caseTop: 290,
         bedX: 675,
         pieces: { long: 200, short: 140 },
@@ -465,11 +465,12 @@
       build(k, P) {
         k.room();
         k.bed(P.bedX);
-        // Hazel's shelf, high up, sloping the wrong way (down to the left)
+        // Hazel's shelf, high up on the left
         const a = P.shelfAngle * Math.PI / 180, sx = P.shelfX;
         k.plank(sx, P.shelfY, P.shelfL, 12, { fixed: true, kind: 'shelf', angle: P.shelfAngle });
-        k.box('post', sx + P.shelfL / 2 - 4, P.shelfY - 22, 10, 36, { fixed: true });   // a bracket on the wall
-        k.hazel(sx + 30, P.shelfY - Math.tan(a) * 30 - 6 - 19);
+        const up = P.shelfAngle < 0 ? 1 : -1;   // which end is higher
+        k.box('post', sx + up * (P.shelfL / 2 - 4), P.shelfY + up * Math.tan(a) * (P.shelfL / 2) - 22, 10, 36, { fixed: true });   // a bracket on the wall
+        k.hazel(sx + up * 30, P.shelfY + up * Math.tan(a) * 30 - 6 - 19);
         k.M.Body.setAngle(k.L.hazel, a);
         k.holdHazel();
         // a tall bookcase in the way
@@ -481,11 +482,11 @@
         return { decor: { picture: false, window: false } };
       },
       tests: [
-        ['long=100/250/16+short=300/300/0+go', 'bed', 'long board turns her around, short one bridges to the bookcase'],
-        ['long=130/250/16+short=300/300/0+go', 'bed', 'a little further right works too'],
-        ['short=100/250/8+long=300/260/0+go', 'bed', 'or the other way round'],
-        ['go', 'miss', 'no boards: she slides off the wrong way'],
-        ['long=100/250/16+go', 'miss', 'one board turns her around but she hits the bookcase'],
+        ['long=200/250/10+go', 'bed', 'one long board continues her slide over the bookcase'],
+        ['short=290/260/10+go', 'bed', 'the short board works too, placed further along'],
+        ['long=150/180/10+short=430/370/-10+go', 'bed', 'two boards also work'],
+        ['go', 'miss', 'no boards: she hits the bookcase'],
+        ['long=500/450/0+go', 'miss', 'a board on the far side does not help'],
       ],
     },
     {

@@ -20,7 +20,7 @@ them with timing, chain reactions, a moving bed and decoys.
 | 7 | Swing Time | Cut the tie-back so Hazel's swing goes, then cut the swing's right rope to tip her off | Only a ~0.4 s window on the first swing lands her in bed |
 | 8 | Double Bounce | Pull the pin freeing seesaw B, then drop the hippo: seesaw A throws the ball, the ball knocks a paint can off its shelf, the can lands on B and launches Hazel | Clam and books throw the ball wrong; forget the pin and B can't move |
 | 9 | Bed on Wheels | Clear the doorstop, release the bowling ball to send the bed rolling, then open Hazel's trapdoor as it passes under her | The doorstop stops the bed short; the drop has a ~0.7 s window |
-| 10 | Ramp Builder | Drag two boards into place (drag the pink dot or use the scroll wheel to turn them), then press Go | Her shelf slopes the wrong way and a bookcase is in the way; Space retries with your boards kept |
+| 10 | Ramp Builder | Drag boards into place (drag the pink dot or use the scroll wheel to turn them), then press Go | A bookcase is in the way; one well-placed board is enough for 3 stars. Space retries with your boards kept |
 | 11 | Magnet Crane | Tap ceiling magnets on and off to hand the trolley from one to the next, then pull the gate pin over the bed | A magnet only reaches so far; two on at once parks the trolley halfway |
 
 ## Run it
