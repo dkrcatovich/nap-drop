@@ -108,7 +108,10 @@
     const par = G.level.par;
     G.stars = G.taps <= par ? 3 : G.taps <= par + 2 ? 2 : 1;
     if (G.stars > bestStars(G.index)) store.set('best' + G.index, G.stars);
+    // Curl up level, resting on the pillow. (If she landed on her side or rear, her body box
+    // was standing taller, so just straightening it would leave her floating above the bed.)
     M.Body.setAngle(G.L.hazel, 0);
+    M.Body.setPosition(G.L.hazel, { x: G.L.hazel.position.x, y: G.L.bed.top - 19 });
   }
 
   // ---------- actions ----------
