@@ -670,9 +670,9 @@
     // body mound
     const body = new Path2D();
     body.moveTo(-24, 20);
-    body.bezierCurveTo(-31, 10, -24, -7, -6, -7.5);
-    body.bezierCurveTo(8, -8, 17, 0, 18, 9);
-    body.bezierCurveTo(18.5, 14, 18, 18, 16, 20);
+    body.bezierCurveTo(-31, 8, -23, -10, -5, -10);
+    body.bezierCurveTo(9, -10, 17, -1, 16, 9);
+    body.bezierCurveTo(15.5, 14, 13, 18, 10, 20);
     body.closePath();
     const bg = g.createLinearGradient(0, -4, 0, 20);
     bg.addColorStop(0, COL.furMid); bg.addColorStop(0.35, COL.fur); bg.addColorStop(1, COL.furShade);
@@ -690,9 +690,9 @@
       (x, y, r) => pick(r, [COL.furLight, COL.furCream, COL.fur]), [1.2, 2.4], 0.5);
     // harness: a pink saddle over her shoulders
     const vest = new Path2D();
-    vest.moveTo(0, -6); vest.bezierCurveTo(7, -6, 12, -2, 14, 4);
-    vest.bezierCurveTo(13, 10, 11, 15, 9, 20); vest.lineTo(0, 20);
-    vest.bezierCurveTo(1, 12, 0, 4, -3, -6); vest.closePath();
+    vest.moveTo(-3, -10); vest.bezierCurveTo(4, -10, 10, -5, 12, 2);
+    vest.bezierCurveTo(11, 9, 8, 15, 5, 20); vest.lineTo(-3, 20);
+    vest.bezierCurveTo(-2, 12, -3, 2, -6, -10); vest.closePath();
     const vg = g.createLinearGradient(0, -6, 0, 20);
     vg.addColorStop(0, COL.harnessLight); vg.addColorStop(0.3, COL.harness); vg.addColorStop(1, COL.harnessDark);
     g.fillStyle = vg; g.fill(vest);
@@ -707,32 +707,32 @@
     // scruffy outline along her back
     const back = [];
     for (let t = 0; t <= 1; t += 0.06) {
-      const x = -25 + t * 41, y = -7.5 + Math.pow((x + 6) / 20, 2) * 10;
-      if (x < 0 || x > 13) back.push([x, Math.min(y, 14)]);
+      const x = -25 + t * 39, y = -10 + Math.pow((x + 5) / 20, 2) * 12;
+      if (x < -3 || x > 11) back.push([x, Math.min(y, 14)]);
     }
     tufts(g, rand, back, -Math.PI / 2 - 0.5, [1.2, 2.8], [COL.furMid, COL.furDark, COL.fur]);
 
     // front paws peeking out under her chin
     g.fillStyle = COL.paw;
-    g.beginPath(); g.ellipse(25, 18.6, 3.2, 1.8, 0, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(20, 19, 3, 1.7, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(16, 19.2, 3.2, 1.8, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(11.5, 19.6, 3, 1.7, 0, 0, Math.PI * 2); g.fill();
     g.strokeStyle = COL.pawShade; g.lineWidth = 0.4;
-    g.beginPath(); g.moveTo(26, 17.4); g.lineTo(26.2, 19.6); g.stroke();
+    g.beginPath(); g.moveTo(17, 18); g.lineTo(17.2, 20.2); g.stroke();
 
     // head, tucked down and resting with eyes closed (reuses the normal head drawing)
     g.save();
-    g.translate(13, 9); g.rotate(0.55); g.scale(0.95, 0.95); g.translate(-23, 22);
+    g.translate(8, 8); g.rotate(0.6); g.scale(0.95, 0.95); g.translate(-23, 22);
     head(g, rand, true, 0.2);
     g.restore();
 
     // tail wraps round the front and over the tip of her nose
     const tailPts = [];
-    const P = [[-25, 16], [-12, 25.5], [22, 25.5], [31, 14]];   // cubic curve under and round the front
+    const P = [[-25, 16], [-14, 25.5], [12, 26], [20, 19]];   // cubic curve under and round the front
     for (let t = 0; t <= 1.0001; t += 0.04) {
       const u = 1 - t;
       tailPts.push([0, 1].map((k) => u * u * u * P[0][k] + 3 * u * u * t * P[1][k] + 3 * u * t * t * P[2][k] + t * t * t * P[3][k]));
     }
-    tailPts.push([30, 10], [28, 7.5]);                     // tip curls up over her nose
+    tailPts.push([20.5, 15.5], [19, 13]);                     // tip curls up over her nose
     const n = tailPts.length;
     for (let i = 1; i < n; i++) {
       const t = i / (n - 1);
