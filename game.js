@@ -306,8 +306,11 @@
       const sky = ctx.createLinearGradient(0, 0, 0, 160);
       sky.addColorStop(0, '#9fd3f5'); sky.addColorStop(1, '#d6eefb');
       ctx.fillStyle = sky; ctx.fillRect(0, 0, 190, 160);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, 190, 160); ctx.clip();   // keep the hill inside the glass
       ctx.fillStyle = '#a8d58a';
       ctx.beginPath(); ctx.ellipse(70, 165, 120, 45, 0, Math.PI, 0); ctx.fill();
+      ctx.restore();
       ctx.fillStyle = '#fffaf2'; ctx.fillRect(91, 0, 8, 160); ctx.fillRect(0, 76, 190, 8);
       ctx.restore();
     }
