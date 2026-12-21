@@ -22,7 +22,7 @@ them with timing, chain reactions, a moving bed and decoys.
 | 9 | Bed on Wheels | Clear the doorstop, release the bowling ball to send the bed rolling, then open Hazel's trapdoor as it passes under her | The doorstop stops the bed short; the drop has a ~0.7 s window |
 | 10 | Ramp Builder | Drag boards into place (drag the pink dot or use the scroll wheel to turn them), then press Go | A bookcase is in the way; one well-placed board is enough for 3 stars. Space retries with your boards kept |
 | 11 | Magnet Crane | Tap ceiling magnets on and off to hand the trolley from one to the next, then pull the gate pin over the bed | A magnet only reaches so far; two on at once parks the trolley halfway |
-| 12 | Magnet Relay | Lift the dog-food can with the hanging magnet, switch on the wall magnet to swing it over the seesaw tray, then switch both off | Magnets pull each other three times harder than plain metal; swing first and the can is out of reach |
+| 12 | Magnet Relay | Lift the dog-food can with the hanging magnet, switch on the wall magnet to swing it over the seesaw tray, then switch both off | Magnets pull each other three times harder than plain metal; swing first and the can is out of reach. Decoy: the hippo on a rope slides down a ramp into the tray but is too light |
 
 ## Run it
 

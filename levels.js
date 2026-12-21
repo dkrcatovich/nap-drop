@@ -542,7 +542,7 @@
     {
       name: 'Magnet Relay',
       group: 'Challenge',
-      hint: ['Magnets pull metal. A hanging magnet is metal too!', 'Get the can into the seesaw tray.'],
+      hint: ['Magnets pull metal. A hanging magnet is metal too!', 'Not everything here is useful.'],
       par: 4,
       gripDeg: 25,
       layout: {
@@ -551,6 +551,7 @@
         hangRange: 360, hangPull: 4, hangAir: 0.12,
         wallX: 400, wallY: 175, wallRange: 250, wallPull: 0.4,
         canMass: 30, trayW: 80, lipH: 24,
+        ramp: { x1: 500, y1: 270, x2: 360, y2: 360 }, hippo: { x: 480, y: 220, density: 0.015 / 2.56 },
         bedX: 680,
       },
       build(k, P) {
@@ -583,7 +584,12 @@
         const can = k.box('can', P.hookX, k.FLOOR_Y - 19, 30, 38, { id: 'can', friction: 0.5 });
         k.M.Body.setMass(can, P.canMass);
         can.plugin.metal = true;
-        return { decor: { window: false, picture: true, pictureX: 560, pictureY: 110 } };
+        // decoys: a ramp that slopes down toward the tray, and the hippo hanging over its top end
+        const R = P.ramp, len = Math.hypot(R.x2 - R.x1, R.y2 - R.y1);
+        k.plank((R.x1 + R.x2) / 2, (R.y1 + R.y2) / 2, len, 10, { fixed: true, kind: 'shelf', id: 'ramp', friction: 0.05, angle: Math.atan2(R.y2 - R.y1, R.x2 - R.x1) * 180 / Math.PI });
+        const hippo = k.toy('hippo', P.hippo.x, P.hippo.y, { id: 'hippo', density: P.hippo.density, size: 1.6 });
+        k.string(hippo, { x: 0, y: -hippo.plugin.h / 2 }, { x: P.hippo.x, y: 0 }, { id: 'cut-hippo' });
+        return { decor: { window: false, picture: true, pictureX: 600, pictureY: 110 } };
       },
       tests: [
         ['m1,wait,wait,m2,wait,wait,wait,m1+m2', 'bed', 'lift the can, swing it over the seesaw, switch both off'],
@@ -592,6 +598,9 @@
         ['m1,wait,wait,m1', null, 'dropping the can straight down misses the seesaw'],
         ['m2,wait,wait,m1,wait,wait,wait,m1+m2', null, 'swing the magnet over first and the can is out of its reach'],
         ['m2,m1', 'miss', 'too hasty: the can flies up through the seesaw'],
+        ['cut-hippo', 'miss', 'decoy: the hippo slides down the ramp into the tray, but it is too light'],
+        ['cut-hippo,m1,wait,wait,m2,wait,wait,wait,m1+m2', 'miss', 'and once the hippo has gone, the seesaw has already fired'],
+        ['m1,wait,wait,m2,wait,wait,wait,cut-hippo,m1+m2', 'bed', 'cutting the hippo while the can is held over the tray does no harm'],
       ],
     },
   ];
