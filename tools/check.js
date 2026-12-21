@@ -59,7 +59,7 @@ function run(n, seq, over = {}, trace = false) {
   return { outcome, x: L.hazel.position.x | 0, y: L.hazel.position.y | 0, t, path: path.join(' ') };
 }
 
-module.exports = { run, build, NAP_LEVELS };
+module.exports = { run, build, NAP_LEVELS, NAP, Matter };
 
 if (require.main === module) {
   const [lv, seq] = process.argv.slice(2);

@@ -348,7 +348,7 @@
         hippo: { x: 235, y: 195, d: 0.015 / 2.56 },
         books: { x: 195, y: 155, d: 0.04 / 1.69 },
         ballDensity: 0.001,
-        shelfX: 270, shelfY: 315, canMass: 30, canOver: 6,
+        shelfX: 270, shelfY: 315, canMass: 30, trayW: 80, lipH: 24, canOver: 6,
         bX: 470, bY: 500, bL: 300, hazelD: 40,
         bedX: 730,
       },
@@ -536,6 +536,62 @@
         ['m3,m1,wait,wait,wait,wait,pin', 'miss', 'the far magnet is out of reach'],
         ['m2,m1,wait,wait,wait,wait,pin', 'miss', 'opening the gate at the middle magnet'],
         ['m2,m1,m3,m2,pin', 'miss', 'opening the gate while the basket is still moving'],
+      ],
+    },
+    // ------------------------------------------------------------------ 12
+    {
+      name: 'Magnet Relay',
+      group: 'Challenge',
+      hint: ['Magnets pull metal. A hanging magnet is metal too!', 'Get the can into the seesaw tray.'],
+      par: 4,
+      gripDeg: 25,
+      layout: {
+        pivotX: 420, pivotY: 500, plankL: 320,
+        hookX: 220, hookY: 30, chain: 175,
+        hangRange: 360, hangPull: 4, hangAir: 0.12,
+        wallX: 400, wallY: 175, wallRange: 250, wallPull: 0.4,
+        canMass: 30, trayW: 80, lipH: 24,
+        bedX: 680,
+      },
+      build(k, P) {
+        k.room();
+        k.bed(P.bedX);
+        // the seesaw from Hippo Catapult, with Hazel on its low end
+        k.fulcrum(P.pivotX, P.pivotY + 6, 70);
+        const half = P.plankL / 2;
+        const ang = Math.asin((k.FLOOR_Y - 6 - P.pivotY) / half);
+        const plank = k.plank(P.pivotX, P.pivotY, P.plankL, 12, { id: 'seesaw', angle: ang * 180 / Math.PI, grip: true, density: 0.002 });
+        k.pin(plank, P.pivotX, P.pivotY);
+        const d = half - 40;
+        const hx = P.pivotX + Math.cos(ang) * d, hy = P.pivotY + Math.sin(ang) * d;
+        k.hazel(hx + Math.sin(ang) * 26, hy - Math.cos(ang) * 26);
+        k.M.Body.setAngle(k.L.hazel, ang);
+        // a tray on the high end catches the can
+        for (const along of [-half + 5, -half + P.trayW]) {
+          const lx = P.pivotX + Math.cos(ang) * along + Math.sin(ang) * (6 + P.lipH / 2);
+          const ly = P.pivotY + Math.sin(ang) * along - Math.cos(ang) * (6 + P.lipH / 2);
+          const lip = k.box('post', lx, ly, 8, P.lipH, { angle: ang * 180 / Math.PI, density: 0.001 });
+          k.weld(lip, plank);
+        }
+        // magnet 1 hangs from the ceiling on a chain
+        const m1 = k.magnet('m1', P.hookX, P.hookY + P.chain, { hang: true, air: P.hangAir, range: P.hangRange, pull: P.hangPull, round: true });
+        k.string(m1, { x: 0, y: -15 }, { x: P.hookX, y: P.hookY }, { cut: false });
+        // magnet 2 is fixed to the wall on a bracket, facing left
+        k.box('post', P.wallX + 34, P.wallY, 24, 10, { fixed: true });
+        k.magnet('m2', P.wallX, P.wallY, { angle: 90, range: P.wallRange, pull: P.wallPull, round: true });
+        // a can of dog food on the floor under magnet 1
+        const can = k.box('can', P.hookX, k.FLOOR_Y - 19, 30, 38, { id: 'can', friction: 0.5 });
+        k.M.Body.setMass(can, P.canMass);
+        can.plugin.metal = true;
+        return { decor: { window: false, picture: true, pictureX: 560, pictureY: 110 } };
+      },
+      tests: [
+        ['m1,wait,wait,m2,wait,wait,wait,m1+m2', 'bed', 'lift the can, swing it over the seesaw, switch both off'],
+        ['m1@0,m2@2,m1@5,m2@5.4', 'bed', 'switching them off one quick tap after the other works too'],
+        ['m1@0,m2@2,m2@5,m1@5.3', 'bed', '(either order)'],
+        ['m1,wait,wait,m1', null, 'dropping the can straight down misses the seesaw'],
+        ['m2,wait,wait,m1,wait,wait,wait,m1+m2', null, 'swing the magnet over first and the can is out of its reach'],
+        ['m2,m1', 'miss', 'too hasty: the can flies up through the seesaw'],
       ],
     },
   ];

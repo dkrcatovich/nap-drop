@@ -483,7 +483,10 @@
       }
       case 'magnet': {
         const on = P.magnet.on, w = P.w, h = P.h;
-        if (on) {   // how far it reaches, along the rail
+        if (on && P.magnet.round) {   // how far it reaches, all round
+          ctx.strokeStyle = 'rgba(80,140,255,0.22)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 7]);
+          ctx.beginPath(); ctx.arc(0, 0, P.magnet.range, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        } else if (on) {   // how far it reaches, along the rail
           ctx.strokeStyle = 'rgba(80,140,255,0.45)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
           ctx.beginPath(); ctx.moveTo(-P.magnet.range, 40); ctx.lineTo(P.magnet.range, 40); ctx.stroke(); ctx.setLineDash([]);
           for (const sx of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx * P.magnet.range, 32); ctx.lineTo(sx * P.magnet.range, 48); ctx.stroke(); }
@@ -495,7 +498,19 @@
         ctx.fillStyle = on ? '#e0453a' : '#9a6b66'; roundRect(-w / 2, -h / 2, w, h, 6); ctx.fill();
         ctx.fillStyle = '#d8dde3'; ctx.fillRect(-w / 2, h / 2 - 9, w / 2 - 4, 9); ctx.fillRect(4, h / 2 - 9, w / 2 - 4, 9);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(on ? 'ON' : 'OFF', 0, -3);
+        ctx.save(); ctx.translate(0, -3); ctx.rotate(-b.angle); ctx.fillText(on ? 'ON' : 'OFF', 0, 0); ctx.restore();
+        break;
+      }
+      case 'can': {   // a can of dog food
+        const w = P.w, h = P.h;
+        ctx.fillStyle = '#b8bec6'; ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.fillStyle = '#e7a23b'; ctx.fillRect(-w / 2, -h / 2 + 6, w, h - 12);
+        ctx.fillStyle = '#fff6e0'; ctx.beginPath(); ctx.ellipse(0, 0, 7, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#8a5a2b';
+        ctx.beginPath(); ctx.arc(0, 1.2, 2, 0, Math.PI * 2); ctx.fill();
+        for (const [x, y] of [[-2.6, -2], [-0.9, -3.2], [0.9, -3.2], [2.6, -2]]) { ctx.beginPath(); ctx.arc(x, y, 0.9, 0, Math.PI * 2); ctx.fill(); }
+        ctx.strokeStyle = '#8d949c'; ctx.lineWidth = 1;
+        for (const y of [-h / 2 + 3, h / 2 - 3]) { ctx.beginPath(); ctx.moveTo(-w / 2, y); ctx.lineTo(w / 2, y); ctx.stroke(); }
         break;
       }
       case 'trolley': {

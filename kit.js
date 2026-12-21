@@ -240,10 +240,15 @@
       // A magnet the player switches on and off by tapping it. Bodies with plugin.metal are
       // pulled toward it while it's on (only sideways if they also have plugin.rail).
       magnet(id, x, y, o = {}) {
-        const b = M.Bodies.rectangle(x, y, o.w || 44, o.h || 30, { isStatic: true });
+        // o.hang: it swings on a chain instead of being fixed, and other magnets can pull it.
+        const b = M.Bodies.rectangle(x, y, o.w || 44, o.h || 30, {
+          isStatic: !o.hang, angle: (o.angle || 0) * Math.PI / 180,
+          density: o.density ?? 0.002, frictionAir: o.air ?? 0.01,
+        });
         add(b, 'magnet', { id, tap: true, w: o.w || 44, h: o.h || 30 });
-        b.plugin.magnet = { on: !!o.on, range: o.range ?? 200, pull: o.pull ?? 1 };
+        b.plugin.magnet = { on: !!o.on, range: o.range ?? 200, pull: o.pull ?? 1, round: !!o.round };
         b.collisionFilter.mask = o.solid ? 0xffff : 0;
+        if (o.hang) { M.Body.setInertia(b, Infinity); b.plugin.metal = true; }
         L.magnets = L.magnets || [];
         L.magnets.push(b);
         return b;
@@ -298,10 +303,12 @@
       const mg = m.plugin.magnet;
       if (!mg.on) continue;
       for (const b of metal) {
+        if (b === m) continue;
         const dx = m.position.x - b.position.x, dy = b.plugin.rail ? 0 : m.position.y - b.position.y;
         const d = Math.hypot(dx, dy);
         if (d > mg.range || d < 0.01) continue;
-        const a = 0.0006 * mg.pull * Math.min(1, d / 40);   // gravity is 0.001 on this scale
+        // magnets pull each other three times harder than they pull plain metal
+        const a = 0.0006 * mg.pull * (b.plugin.magnet ? 3 : 1) * Math.min(1, d / 40);   // gravity is 0.001 on this scale
         M.Body.applyForce(b, b.position, { x: b.mass * a * dx / d, y: b.mass * a * dy / d });
         if (d < 60) M.Body.setVelocity(b, { x: b.velocity.x * 0.96, y: b.velocity.y * 0.96 });  // settles
       }
