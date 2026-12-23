@@ -302,11 +302,11 @@
       gripDeg: 10,
       layout: {
         anchorX: 300, anchorY: 90, ropeLen: 200, pullX: 130, seatW: 110,
-        air: 0.004, bedX: 700,
+        air: 0.004, bedX: 625, toteW: 230, pillowW: 270,
       },
       build(k, P) {
         k.room();
-        k.bed(P.bedX);
+        k.bed(P.bedX, k.FLOOR_Y, { toteW: P.toteW, pillowW: P.pillowW });
         const w = P.seatW;
         // start pulled back to the left, on the circle the rope allows
         const dx = P.pullX - P.anchorX, ry = P.anchorY + Math.sqrt(P.ropeLen * P.ropeLen - dx * dx);
@@ -329,10 +329,10 @@
       },
       tests: [
         ['hold,rope@0.8', 'bed', 'cut while she swings fast toward the bed'],
-        ['hold,rope@0.65', 'bed', 'early edge of the window'],
-        ['hold,rope@1', 'bed', 'late edge of the window'],
-        ['hold,rope@0.4', 'miss', 'too early: she drops short'],
-        ['hold,rope@1.3', 'miss', 'too late: the swing is slowing down'],
+        ['hold,rope@0.35', 'bed', 'early edge of the window'],
+        ['hold,rope@1.1', 'bed', 'late edge of the window'],
+        ['hold,rope@1.4', 'miss', 'too late: the swing is slowing down'],
+        ['hold,rope@3.35', 'bed', 'or catch the next swing toward the bed'],
         ['rope', 'miss', 'cut before swinging: she slides off at the wall'],
       ],
     },
