@@ -12,7 +12,6 @@
     // ------------------------------------------------------------------ 1
     {
       name: 'Tennis Ball Towers',
-      hint: ['Tap a tennis ball to knock it out.', 'Tilt the beam so Hazel slides into her bed!'],
       par: 2,
       layout: { rows: 5, leftX: 150, rightX: 430, beamX: 275, beamL: 390, hazelX: 170, bedX: 608 },
       build(k, P) {
@@ -36,7 +35,6 @@
     // ------------------------------------------------------------------ 2
     {
       name: 'Hippo Catapult',
-      hint: ['Swipe across a string to cut it.', 'Drop the right toy to launch Hazel into bed!'],
       par: 1,
       gripDeg: 25,
       layout: {
@@ -83,7 +81,6 @@
     // ------------------------------------------------------------------ 3
     {
       name: 'Drawbridge',
-      hint: ['Tap red pins and brass pegs to pull them out.', 'Lower the board, then let Hazel go!'],
       par: 3,
       layout: {
         shelfX: 125, shelfY: 250, shelfW: 250, shelfAngle: 12,
@@ -131,7 +128,6 @@
     // ------------------------------------------------------------------ 4
     {
       name: 'Laundry Lift',
-      hint: ['Take balls out of the bag to raise the basket.', 'Then pull the pin to open the gate!'],
       par: 4,
       layout: {
         rodY: 90, hookX: 380, basketY: 300, basketW: 170, basketH: 60, tilt: 10,
@@ -178,7 +174,6 @@
     // ------------------------------------------------------------------ 5
     {
       name: 'Balancing Act',
-      hint: ['Help the bucket win the tug of war.', 'Order matters!'],
       par: 2,
       gripDeg: 10,
       layout: {
@@ -241,7 +236,6 @@
     },
     {
       name: 'Rube Goldberg Nap',
-      hint: ['Set the tennis ball rolling.', 'Something has to knock the prop away.'],
       par: 2,
       gripDeg: 10,
       layout: {
@@ -297,7 +291,6 @@
     {
       name: 'Swing Time',
       group: 'Challenge',
-      hint: ['Let her swing, then cut a rope to tip her off.', 'Timing is everything!'],
       par: 2,
       gripDeg: 10,
       layout: {
@@ -339,7 +332,6 @@
     {
       name: 'Double Bounce',
       group: 'Challenge',
-      hint: ['Two seesaws: the first one throws the ball.', 'Is everything free to move?'],
       par: 2,
       gripDeg: 25,
       layout: {
@@ -410,7 +402,6 @@
     {
       name: 'Bed on Wheels',
       group: 'Challenge',
-      hint: ['The bed rolls! Get it under Hazel as she drops.', 'Not everything here helps.'],
       par: 3,
       gripDeg: 10,
       layout: {
@@ -454,7 +445,6 @@
     {
       name: 'Ramp Builder',
       group: 'Challenge',
-      hint: ['Drag a board (its pink dot turns it), then press Go!', 'Can you do it with just one board?'],
       par: 1,
       layout: {
         shelfX: 110, shelfY: 170, shelfL: 160, shelfAngle: 12,
@@ -492,7 +482,6 @@
     {
       name: 'Magnet Crane',
       group: 'Challenge',
-      hint: ['Tap magnets to switch them on and off.', 'A magnet only reaches so far.'],
       par: 5,
       layout: {
         railY: 130, magY: 82, mags: [120, 340, 550], range: 260, pull: 2.5,
@@ -542,7 +531,6 @@
     {
       name: 'Magnet Relay',
       group: 'Challenge',
-      hint: ['Magnets pull metal. A hanging magnet is metal too!', 'Not everything here is useful.'],
       par: 4,
       gripDeg: 25,
       layout: {

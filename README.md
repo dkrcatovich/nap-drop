@@ -39,7 +39,7 @@ python3 serve.py          # then open http://localhost:8766
 | `index.html` | Loads the scripts in order and holds the `<canvas>` | like a `main` that does the imports |
 | `vendor/matter.min.js` | [Matter.js](https://brm.io/matter-js/) 0.19.0, the 2D physics engine (MIT license) | like `pymunk` |
 | `kit.js` | Building blocks (`ball`, `plank`, `box`, `basket`, `string`, `pin`, `weld`...), the tap actions, and the rules (`grip`, `judge`) | a small library module |
-| `levels.js` | One dict-like object per level: `name`, `hint`, `par`, a `layout` of numbers, `build(kit, layout)` and `tests` | a list of config dicts plus factory functions |
+| `levels.js` | One dict-like object per level: `name`, `par`, a `layout` of numbers, `build(kit, layout)` and `tests` | a list of config dicts plus factory functions |
 | `game.js` | Game loop, drawing, taps and swipes, level picker, win/miss screens | your pygame `main.py` |
 | `dog-sprite.js` | Paints Hazel, including the curled-up "donut" nap pose (`paintCurl`) | a shared helper module |
 | `prizes.js` | Draws the hippo and clam toys (from Hazel Dash) | a shared helper module |

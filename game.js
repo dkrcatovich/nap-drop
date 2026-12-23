@@ -670,11 +670,6 @@
     ctx.fillText(`${G.index + 1}. ${G.level.name}`, 20, 30);
     ctx.font = '600 17px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
     ctx.fillText(`${G.L.pieces ? "Boards" : "Taps"}: ${G.taps}`, 20, 56);
-    if (G.phase === 'play' && (G.taps === 0 || G.L.held) && G.level.hint) {
-      ctx.textAlign = 'center'; ctx.font = '600 17px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
-      ctx.fillText(G.level.hint[0], W / 2 + 40, 28);
-      ctx.fillText(G.level.hint[1], W / 2 + 40, 52);
-    }
     if (G.L.held && G.phase === 'play') pinkButton(GO_BTN);
     // reset button
     roundButton(RESET_BTN);
@@ -717,7 +712,7 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const won = G.phase === 'won';
     ctx.fillStyle = '#5a4636'; ctx.font = 'bold 34px system-ui, sans-serif';
-    ctx.fillText(won ? 'Sweet dreams, Hazel!' : 'Whoops!', W / 2, 115);
+    ctx.fillText(won ? 'Good night, Hazel!' : 'Whoops!', W / 2, 115);
     ctx.font = '600 18px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
     if (won) {
       for (let i = 0; i < 3; i++) drawStar(W / 2 - 60 + i * 60, 175, 24, i < G.stars);
