@@ -191,7 +191,7 @@
   // Tiles for the level picker, in two sections: Training (small tiles) and Challenge.
   function menuTiles() {
     const tiles = [];
-    const sections = [['Training', 132, 86], ['Challenge', 262, 96], ['Wheels', 400, 96]];
+    const sections = [['Training', 132, 86], ['Challenge', 262, 96], ['Wheels', 368, 96]];
     for (const [group, y0, th] of sections) {
       const idx = LEVELS.map((lv, i) => i).filter((i) => (LEVELS[i].group || 'Training') === group);
       const gap = 10, tw = Math.min(210, (650 - gap * (idx.length - 1)) / idx.length);
@@ -857,12 +857,12 @@
   function drawMenu() {
     if (!menuOpen) return;
     dim(); dim();
-    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 345, 50, 690, 466, 24); ctx.fill();
+    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 345, 50, 690, 434, 24); ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#5a4636'; ctx.font = 'bold 28px system-ui, sans-serif';
     ctx.fillText('Pick a level', W / 2, 84);
     const tiles = menuTiles();
-    for (const group of ['Training', 'Challenge', 'Wheels']) {
+    for (const group of ['Training', 'Challenge']) {   // (the third row has no heading)
       const first = tiles.find((t) => t.group === group);
       if (!first) continue;
       ctx.textAlign = 'left'; ctx.fillStyle = '#9a7f66'; ctx.font = 'bold 14px system-ui, sans-serif';
