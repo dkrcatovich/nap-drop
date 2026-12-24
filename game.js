@@ -157,7 +157,7 @@
       const inside = b.circleRadius ? Math.hypot(b.position.x - p.x, b.position.y - p.y) < b.circleRadius + 8
         : M.Vertices.contains(b.vertices, p) || M.Query.point([b], p).length > 0 ||
           Math.hypot(b.position.x - p.x, b.position.y - p.y) < 14;
-      if (inside && b.plugin.magnet) { NAP.toggleMagnet(G.L, b); G.taps++; G.puffs.push({ x: b.position.x, y: b.position.y, r: 18, life: 12 }); return true; }
+      if (inside && b.plugin.magnet && !G.L.held) { NAP.toggleMagnet(G.L, b); if (!G.L.pieces) G.taps++; G.puffs.push({ x: b.position.x, y: b.position.y, r: 18, life: 12 }); return true; }
       if (inside) { knock(b); return true; }
     }
     for (const pin of G.L.pins) {
@@ -502,6 +502,15 @@
         break;
       }
       case 'can': {   // a can of dog food
+        if (P.lying) {   // on its side, seen end-on: the lid, with a pull tab that turns as it rolls
+          const r = P.r;
+          ctx.fillStyle = '#e7a23b'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#c3c9d0'; ctx.beginPath(); ctx.arc(0, 0, r - 3, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#9aa1a9'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, r - 6, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#8d949c'; ctx.beginPath(); ctx.ellipse(0, -r / 2 + 1, 4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#b0b7bf'; ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill();
+          break;
+        }
         const w = P.w, h = P.h;
         ctx.fillStyle = '#b8bec6'; ctx.fillRect(-w / 2, -h / 2, w, h);
         ctx.fillStyle = '#e7a23b'; ctx.fillRect(-w / 2, -h / 2 + 6, w, h - 12);
@@ -697,7 +706,7 @@
   }
 
   const MISS_TEXT = {
-    bonk: ['She crashed into the side of her bed.', 'Try a gentler move.'],
+    bonk: ['She crashed into the side of her bed.', ''],
     'wrong-way': ['She slid off the wrong way!', 'Her bed is on the right.'],
     fell: ['She tumbled off before reaching her bed.', 'Try something different.'],
     stuck: ['Hazel got stuck.', 'Try something different.'],

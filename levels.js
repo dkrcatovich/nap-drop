@@ -577,7 +577,7 @@
         k.plank((R.x1 + R.x2) / 2, (R.y1 + R.y2) / 2, len, 10, { fixed: true, kind: 'shelf', id: 'ramp', friction: 0.05, angle: Math.atan2(R.y2 - R.y1, R.x2 - R.x1) * 180 / Math.PI });
         const hippo = k.toy('hippo', P.hippo.x, P.hippo.y, { id: 'hippo', density: P.hippo.density, size: 1.6 });
         k.string(hippo, { x: 0, y: -hippo.plugin.h / 2 }, { x: P.hippo.x, y: 0 }, { id: 'cut-hippo' });
-        return { decor: { window: false, picture: true, pictureX: 600, pictureY: 110 } };
+        return { steadyGrip: true, decor: { window: false, picture: true, pictureX: 600, pictureY: 110 } };
       },
       tests: [
         ['m1,wait,wait,m2,wait,wait,wait,m1+m2', 'bed', 'lift the can, swing it over the seesaw, switch both off'],
@@ -585,10 +585,70 @@
         ['m1@0,m2@2,m2@5,m1@5.3', 'bed', '(either order)'],
         ['m1,wait,wait,m1', null, 'dropping the can straight down misses the seesaw'],
         ['m2,wait,wait,m1,wait,wait,wait,m1+m2', null, 'swing the magnet over first and the can is out of its reach'],
-        ['m2,m1', 'miss', 'too hasty: the can flies up through the seesaw'],
+        ['m2,m1', null, 'too hasty: the can flies up through the seesaw and the tray'],
         ['cut-hippo', 'miss', 'decoy: the hippo slides down the ramp into the tray, but it is too light'],
         ['cut-hippo,m1,wait,wait,m2,wait,wait,wait,m1+m2', 'miss', 'and once the hippo has gone, the seesaw has already fired'],
         ['m1,wait,wait,m2,wait,wait,wait,cut-hippo,m1+m2', 'bed', 'cutting the hippo while the can is held over the tray does no harm'],
+      ],
+    },
+    // ------------------------------------------------------------------ 13
+    {
+      name: 'Uphill Pull',
+      group: 'Challenge',
+      par: 1,
+      gripDeg: 25,
+      layout: {
+        pivotX: 420, pivotY: 500, plankL: 320, trayW: 80, lipH: 24,
+        shelfX: 55, shelfY: 400, shelfW: 110, stopH: 20,
+        ledgeX: 272, ledgeY: 306, ledgeW: 84, ledgeTilt: 10,
+        magX: 262, magY: 262, range: 300, pull: 1.5,
+        canMass: 60, canFriction: 0.6,
+        bedX: 680,
+        pieces: { long: 200, short: 130 },
+      },
+      build(k, P) {
+        k.room();
+        k.bed(P.bedX);
+        // the seesaw with a tray on its high end, Hazel on the low end
+        k.fulcrum(P.pivotX, P.pivotY + 6, 70);
+        const half = P.plankL / 2;
+        const ang = Math.asin((k.FLOOR_Y - 6 - P.pivotY) / half);
+        const plank = k.plank(P.pivotX, P.pivotY, P.plankL, 12, { id: 'seesaw', angle: ang * 180 / Math.PI, grip: true, density: 0.002 });
+        k.pin(plank, P.pivotX, P.pivotY);
+        const d = half - 40;
+        const hx = P.pivotX + Math.cos(ang) * d, hy = P.pivotY + Math.sin(ang) * d;
+        k.hazel(hx + Math.sin(ang) * 26, hy - Math.cos(ang) * 26);
+        k.M.Body.setAngle(k.L.hazel, ang);
+        k.holdHazel();
+        for (const along of [-half + 5, -half + P.trayW]) {
+          const lx = P.pivotX + Math.cos(ang) * along + Math.sin(ang) * (6 + P.lipH / 2);
+          const ly = P.pivotY + Math.sin(ang) * along - Math.cos(ang) * (6 + P.lipH / 2);
+          k.weld(k.box('post', lx, ly, 8, P.lipH, { angle: ang * 180 / Math.PI, density: 0.001 }), plank);
+        }
+        // a low shelf on the left with a can of dog food (lying on its side) and a stop at the end
+        k.plank(P.shelfX, P.shelfY, P.shelfW, 12, { fixed: true, kind: 'shelf' });
+        k.box('post', 6, P.shelfY + 24, 10, 36, { fixed: true });
+        k.box('post', P.shelfX + P.shelfW / 2 - 5, P.shelfY - 6 - P.stopH / 2, 10, P.stopH, { fixed: true });
+        const can = k.disc('can', P.shelfX - 20, P.shelfY - 6 - 16, 16, { id: 'can', friction: P.canFriction, lying: true });
+        k.M.Body.setMass(can, P.canMass);
+        can.plugin.metal = true;
+        // a high ledge over the seesaw's tray, sloping down toward it
+        k.plank(P.ledgeX, P.ledgeY, P.ledgeW, 12, { fixed: true, kind: 'shelf', angle: P.ledgeTilt });
+        // a ceiling magnet over the ledge: strong enough to drag the can up a gentle slope, too weak to lift it
+        k.box('post', P.magX, (P.magY - 15) / 2, 6, P.magY - 15, { fixed: true });
+        k.magnet('mag', P.magX, P.magY, { range: P.range, pull: P.pull, round: true });
+        // the boards wait in a rack on the wall
+        k.piece('long', 600, 110, P.pieces.long);
+        k.piece('short', 600, 150, P.pieces.short);
+        return { steadyGrip: true, decor: { window: false, picture: false } };
+      },
+      tests: [
+        ['long=158/343/-30+go,mag,wait,wait,wait,mag', 'bed', 'a board from the shelf up to the ledge: the magnet pulls the can up, switch it off and the can rolls into the tray'],
+        ['long=150/337/-35+go,mag,wait,wait,wait,wait,wait,mag', 'bed', 'steeper works too, and there is no rush to switch it off'],
+        ['go,mag,wait,wait,wait,mag', null, 'no board: the stop keeps the can on the shelf'],
+        ['short=113/368/-30+go,mag,wait,wait,wait,mag', 'miss', 'decoy: the short board stops short of the ledge, so the can falls from too low'],
+        ['long=158/343/-30+go,mag', null, 'leave the magnet on and the can just sits under it'],
+        ['long=158/343/-30+go,mag,wait,mag', null, 'switch off too soon and the can rolls back down'],
       ],
     },
   ];

@@ -130,6 +130,15 @@
         return kit.box(kind, x, y, w * (o.size || 1), h * (o.size || 1), { round: 8, ...o });
       },
 
+      // A round body (like a can lying on its side) that rolls over edges.
+      disc(kind, x, y, r, o = {}) {
+        const b = add(M.Bodies.circle(x, y, r, {
+          friction: o.friction ?? 0.5, density: o.density ?? 0.002, restitution: o.bounce ?? 0.05, frictionAir: o.air ?? 0.01,
+        }), kind, { ...o, r, w: r * 2, h: r * 2 });
+        b.plugin.lying = !!o.lying;
+        return b;
+      },
+
       // Static triangle a seesaw rests on. (x, apexY) is the tip.
       fulcrum(x, apexY, w = 60) {
         const h = FLOOR_Y - apexY;
@@ -319,7 +328,7 @@
   function act(M, world, L, id) {
     if (id === 'go') return go(M, L);
     const t = L.byId[id];
-    if (t && t.plugin && t.plugin.magnet) return toggleMagnet(L, t);
+    if (t && t.plugin && t.plugin.magnet) return L.held ? undefined : toggleMagnet(L, t);   // magnets wait for Go
     if (!t) throw new Error('No such thing: ' + id);
     if (t.c && t.kind === 'pin') pullPin(M, world, L, t);
     else if (t.c) cutString(M, world, L, t);
@@ -349,6 +358,11 @@
     const h = L.hazel, now = touching(L);
     L.gripDeg = gripDeg;
     let held = null;
+    // Contact with a slope can flicker on and off for a frame or two while she rests on it;
+    // in levels marked steadyGrip, keep holding her through that so she doesn't creep away.
+    const slow = h.speed < 1.5;
+    let graced = null;
+    if (L.steadyGrip && L.gripAt && slow && L.gripGrace > 0 && !now.has(L.gripAt.b)) { L.gripGrace--; graced = L.gripAt.b; now.add(graced); }
     for (const b of L.gripOn) {
       if (Math.abs(b.angle) < gripDeg * Math.PI / 180 && Math.abs(b.angularVelocity) < 0.01 && now.has(b)) {
         M.Body.setVelocity(h, { x: b.velocity.x, y: Math.max(h.velocity.y, b.velocity.y) });
@@ -361,6 +375,7 @@
           if (Math.abs(du) < 3) M.Body.setPosition(h, { x: h.position.x + du * dx, y: h.position.y + du * dy });
           else L.gripAt.u = u;
         } else L.gripAt = { b, u };
+        if (b !== graced) L.gripGrace = 8;
         held = b;
         break;
       }
