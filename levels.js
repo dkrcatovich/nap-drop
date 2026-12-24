@@ -651,6 +651,87 @@
         ['long=158/343/-30+go,mag,wait,mag', null, 'switch off too soon and the can rolls back down'],
       ],
     },
+    // ------------------------------------------------------------------ 14
+    {
+      name: 'Catch and Drop',
+      group: 'Challenge',
+      par: 2,
+      gripDeg: 25,
+      layout: {
+        aX: 140, aY: 485, aL: 260, rodY: 90, m: 50,
+        clam: { x: 262, y: 140, d: 0.004 / 2.56 },
+        hippo: { x: 225, y: 195, d: 0.0088 },
+        books: { x: 185, y: 155, d: 0.04 },
+        canDensity: 0.001,
+        magX: 292, magY: 240, range: 80, pull: 3,
+        bX: 402, bY: 500, bL: 280, trayW: 62, lipH: 24, bDensity: 0.001,
+        catchX: 358, catchY: 400, catchW: 86,
+        bedX: 660,
+      },
+      build(k, P) {
+        k.room();
+        k.bed(P.bedX);
+        const seesaw = (x, y, len, id, dir = 1, density = 0.002) => {
+          k.fulcrum(x, y + 6, 60);
+          const half = len / 2, ang = dir * Math.asin((k.FLOOR_Y - 6 - y) / half);
+          const plank = k.plank(x, y, len, 12, { id, angle: ang * 180 / Math.PI, grip: true, density });
+          k.pin(plank, x, y);
+          const at = (d, up) => ({ x: x + Math.cos(ang) * d + Math.sin(ang) * up, y: y + Math.sin(ang) * d - Math.cos(ang) * up, ang });
+          return { plank, at, half };
+        };
+        // seesaw A throws the can; its low left end is a spoon with a lip
+        const A = seesaw(P.aX, P.aY, P.aL, 'seesawA', -1, 0.002 * P.m / 5);   // everything on A scales with m, so the throw stays the same
+        const cp = A.at(-A.half + 40, 6 + 19);
+        const can = k.box('can', cp.x, cp.y, 30, 38, { id: 'can', friction: 0.8, angle: cp.ang * 180 / Math.PI });
+        k.M.Body.setDensity(can, P.canDensity * P.m * 0.7);
+        k.M.Body.setInertia(can, Infinity);
+        can.plugin.metal = true;
+        can.collisionFilter.group = -9;   // flies straight past the hanging toys
+        const lp0 = A.at(-A.half + 5, 6 + 9);
+        k.weld(k.box('lip', lp0.x, lp0.y, 8, 18, { angle: lp0.ang * 180 / Math.PI, density: 0.002 * P.m / 5 }), A.plank);
+        // seesaw B, with a tray on its high left end and Hazel on its low right end
+        const B = seesaw(P.bX, P.bY, P.bL, 'seesawB', 1, P.bDensity);
+        const bParts = [B.plank];
+        for (const along of [-B.half + 5, -B.half + P.trayW]) {
+          const q = B.at(along, 6 + P.lipH / 2);
+          const lip = k.box('post', q.x, q.y, 8, P.lipH, { angle: q.ang * 180 / Math.PI, density: 0.001 });
+          k.weld(lip, B.plank);
+          bParts.push(lip);
+        }
+        for (const b of bParts) b.collisionFilter.mask &= ~0x0004;   // the dropped toys stay on A's side
+        const hp = B.at(B.half - 40, 6 + 20);
+        k.hazel(hp.x, hp.y);
+        k.M.Body.setAngle(k.L.hazel, hp.ang);
+        // a little shelf just past the tray, hung from the ceiling: a can that isn't caught lands here
+        const cs = k.plank(P.catchX, P.catchY, P.catchW, 10, { fixed: true, kind: 'shelf' });
+        for (const sx of [-1, 1]) k.string(cs, { x: sx * (P.catchW / 2 - 6), y: -5 }, { x: P.catchX + sx * (P.catchW / 2 - 6), y: 0 }, { cut: false });
+        // a weak magnet hangs over B's tray: it only reaches a little way, but it holds what it catches
+        k.box('post', P.magX, (P.magY - 15) / 2, 6, P.magY - 15, { fixed: true }).collisionFilter.mask = 0;   // (drawn behind; nothing hits it)
+        k.magnet('mag', P.magX, P.magY, { on: true, range: P.range, pull: P.pull, round: true, hold: true });
+        const hang = (kind, Q) => {
+          const b = kind === 'books'
+            ? k.box('books', Q.x, Q.y, 60, 44, { id: kind, ghost: true })
+            : k.toy(kind, Q.x, Q.y, { id: kind, ghost: true, size: 1.6 });
+          k.M.Body.setDensity(b, Q.d * P.m);
+          k.M.Body.setInertia(b, Infinity);
+          b.collisionFilter.group = -9;
+          b.collisionFilter.category = 0x0004;
+          k.string(b, { x: 0, y: -b.plugin.h / 2 }, { x: Q.x, y: P.rodY }, { id: 'cut-' + kind });
+        };
+        hang('clam', P.clam);
+        hang('hippo', P.hippo);
+        hang('books', P.books);
+        return { steadyGrip: true, rodY: P.rodY, rodX0: 160, rodX1: 300, decor: { picture: false, window: false } };
+      },
+      tests: [
+        ['cut-hippo,wait,wait,wait,mag', 'bed', 'the hippo throws the can into the magnet; switch it off and the can drops into the tray'],
+        ['wait,wait,cut-hippo,wait,wait,wait,wait,wait,wait,mag', 'bed', 'no rush either side: cut whenever, and the magnet holds the can as long as you like'],
+        ['cut-hippo', null, 'the can just hangs there until you switch the magnet off'],
+        ['cut-clam,wait,wait,wait,mag', null, 'the clam is too light: the can never reaches the magnet'],
+        ['cut-books,wait,wait,wait,mag', null, 'the books throw the can way over the magnet'],
+        ['mag,cut-hippo', 'miss', 'switch the magnet off first and nothing catches the can: it sails past the tray'],
+      ],
+    },
   ];
 
   window.NAP_LEVELS = LEVELS;

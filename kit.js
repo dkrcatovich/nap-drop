@@ -255,7 +255,7 @@
           density: o.density ?? 0.002, frictionAir: o.air ?? 0.01,
         });
         add(b, 'magnet', { id, tap: true, w: o.w || 44, h: o.h || 30 });
-        b.plugin.magnet = { on: !!o.on, range: o.range ?? 200, pull: o.pull ?? 1, round: !!o.round };
+        b.plugin.magnet = { on: !!o.on, range: o.range ?? 200, pull: o.pull ?? 1, round: !!o.round, hold: !!o.hold };
         b.collisionFilter.mask = o.solid ? 0xffff : 0;
         if (o.hang) { M.Body.setInertia(b, Infinity); b.plugin.metal = true; }
         L.magnets = L.magnets || [];
@@ -319,7 +319,7 @@
         // magnets pull each other three times harder than they pull plain metal
         const a = 0.0006 * mg.pull * (b.plugin.magnet ? 3 : 1) * Math.min(1, d / 40);   // gravity is 0.001 on this scale
         M.Body.applyForce(b, b.position, { x: b.mass * a * dx / d, y: b.mass * a * dy / d });
-        if (d < 60) M.Body.setVelocity(b, { x: b.velocity.x * 0.96, y: b.velocity.y * 0.96 });  // settles
+        if (d < 60) { const k = mg.hold && d < 30 ? 0.85 : 0.96; M.Body.setVelocity(b, { x: b.velocity.x * k, y: b.velocity.y * k }); }  // settles (a holding magnet settles fast)
       }
     }
   }

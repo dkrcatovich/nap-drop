@@ -24,6 +24,7 @@ them with timing, chain reactions, a moving bed and decoys.
 | 11 | Magnet Crane | Tap ceiling magnets on and off to hand the trolley from one to the next, then pull the gate pin over the bed | A magnet only reaches so far; two on at once parks the trolley halfway |
 | 12 | Magnet Relay | Lift the dog-food can with the hanging magnet, switch on the wall magnet to swing it over the seesaw tray, then switch both off | Magnets pull each other three times harder than plain metal; swing first and the can is out of reach. Decoy: the hippo on a rope slides down a ramp into the tray but is too light |
 | 13 | Uphill Pull | Place a board from the can's shelf up to the ledge, press Go, switch the magnet on to drag the can up, then off so it rolls into the seesaw tray | The magnet can drag the can up a slope but can't lift it; the short board is a decoy (too short, the can falls from too low) |
+| 14 | Catch and Drop | Cut the hippo: seesaw A throws the can into the weak magnet's reach, then switch the magnet off so the can drops into seesaw B's tray | The clam is too light; the books throw the can over the magnet onto the little hanging shelf |
 
 ## Run it
 
