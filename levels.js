@@ -732,6 +732,457 @@
         ['mag,cut-hippo', 'miss', 'switch the magnet off first and nothing catches the can: it sails past the tray'],
       ],
     },
+    // ---------------- Wheels 1 ----------------
+    // Pulley Lift: Hazel's lift hangs from a rope over two pulley wheels, with a basket on the
+    // other end and a spring under the lift. The heavier the basket, the higher the lift settles.
+    // Drop the right toys in, then knock out the gate: she slides out at whatever height she's at.
+    // Too low and she slams into the tote; too high and she lands on the shelf above the bed.
+    {
+      name: 'Pulley Lift',
+      group: 'Wheels',
+      par: 3,
+      layout: {
+        liftX: 150, liftY: 536, liftW: 120, tilt: 14, liftD: 0.0008, air: 0.03,
+        wAX: 150, wBX: 650, wY: 92, wR: 20,
+        bkX: 650, bkY: 240, bkD: 0.0008,
+        spring: 0.0003, sdamp: 0.01, rodY: 128,
+        bedX: 312, bedBase: 450, shelfY: 316,
+        clam: { x: 608, y: 166, d: 0.0015 }, hippo: { x: 650, y: 162, d: 0.002 }, books: { x: 689, y: 168, d: 0.0056 },
+      },
+      build(k, P) {
+        const M = k.M;
+        k.room();
+        // the bed on a table, and the shelf above it
+        k.box('dresser', P.bedX, (P.bedBase + k.FLOOR_Y) / 2, 190, k.FLOOR_Y - P.bedBase, { fixed: true });
+        k.bed(P.bedX, P.bedBase);
+        k.plank(P.bedX + 40, P.shelfY, 220, 12, { fixed: true });
+        // the lift: a tilted floor with a gate at its low end
+        const t = P.tilt * Math.PI / 180;
+        const floor = M.Bodies.rectangle(P.liftX, P.liftY, P.liftW, 12, { angle: t });
+        const gate = M.Bodies.rectangle(P.liftX + P.liftW / 2 * Math.cos(t) - 6, P.liftY + P.liftW / 2 * Math.sin(t) - 26, 8, 44);
+        const lift = M.Body.create({ parts: [floor], friction: 0.5, frictionAir: P.air });
+        M.Body.setDensity(lift, P.liftD);
+        lift.plugin = {};
+        M.Composite.add(k.L.engine.world, lift);
+        lift.plugin = { kind: 'lift', id: 'lift', w: P.liftW, tilt: t };
+        k.L.parts.push(lift); k.L.byId.lift = lift;
+        k.slider(lift);
+        const g = k.box('post', gate.position.x, gate.position.y, 8, 44, { id: 'gate', tap: true, density: 0.001 });
+        k.weld(g, lift);
+        k.hazel(P.liftX + 6, P.liftY - 40);
+        // basket on the other end of the rope
+        const bk = k.basket(P.bkX, P.bkY, 130, 50, { id: 'basket', density: P.bkD, upright: true });
+        bk.frictionAir = P.air;
+        k.slider(bk);
+        const wa = k.wheel('wA', P.wAX, P.wY, P.wR, { top: true }), wb = k.wheel('wB', P.wBX, P.wY, P.wR, { top: true });
+        k.box('post', (P.wAX + P.wBX) / 2, P.wY, P.wBX - P.wAX, 6, { fixed: true }).collisionFilter.mask = 0;
+        k.pulley(lift, { x: 0, y: 0 }, bk, { x: 0, y: -25 }, wa, wb);
+        // spring from the floor to the lift's underside
+        k.bungee(lift, { x: 0, y: 6 }, { x: P.liftX, y: k.FLOOR_Y }, { stiffness: P.spring, length: 0, damping: P.sdamp });
+        // toys hanging over the basket
+        const toys = [];
+        for (const n of ['clam', 'hippo', 'books']) {
+          const q = P[n];
+          const b = n === 'books' ? k.box('books', q.x, q.y, 34, 22, { id: n, density: q.d }) : k.toy(n, q.x, q.y, { id: n, density: q.d });
+          M.Body.setInertia(b, Infinity);
+          k.string(b, { x: 0, y: -8 }, { x: q.x, y: P.rodY }, { id: 'cut-' + n });
+          toys.push(b);
+        }
+        // a toy that lands in the basket stays put in it (glued), so the basket's weight is exact
+        k.tick(() => {
+          for (const p of k.L.engine.pairs.list) {
+            if (!p.isActive) continue;
+            const a = p.bodyA.parent, c = p.bodyB.parent;
+            const toy = toys.includes(a) && c === bk ? a : toys.includes(c) && a === bk ? c : null;
+            if (toy && !toy.plugin.inBasket) {
+              // it drops out of the physics and just rides along; the basket gets its weight
+              toy.plugin.inBasket = { x: toy.position.x - bk.position.x, y: Math.min(toy.position.y - bk.position.y, 10) };
+              M.Composite.remove(k.L.engine.world, toy);
+              M.Body.setMass(bk, bk.mass + toy.mass); M.Body.setInertia(bk, Infinity);
+            }
+          }
+          for (const toy of toys) if (toy.plugin.inBasket) M.Body.setPosition(toy, { x: bk.position.x + toy.plugin.inBasket.x, y: bk.position.y + toy.plugin.inBasket.y });
+        });
+        return { wrongWayX: 40, rodY: P.rodY, rodX0: 590, rodX1: 710, decor: { window: false } };
+      },
+      tests: [
+        ['cut-clam,cut-books,wait,wait,wait,wait,gate', 'bed', 'books plus the clam: the lift settles right between the pillow and the shelf'],
+        ['cut-books,wait,wait,wait,wait,gate', 'miss', 'books alone: too low, she slams into the tote'],
+        ['cut-hippo,cut-books,wait,wait,wait,wait,gate', 'miss', 'books plus the hippo: too high, she ends up on the shelf'],
+        ['cut-clam,cut-hippo,cut-books,wait,wait,wait,wait,gate', 'miss', 'everything: far too high'],
+        ['cut-clam,cut-hippo,wait,wait,wait,wait,gate', null, 'the two light toys together are lighter than the lift: it never moves'],
+      ],
+    },
+    // ---------------- Wheels 2 ----------------
+    // Ratchet Ramp: each tap on the ratchet wheel raises the ramp one notch (5 degrees); the pawl
+    // stops it slipping back. Count the notches, then press Go: the steeper the ramp, the faster
+    // she leaves the lip and the further she flies.
+    {
+      name: 'Ratchet Ramp',
+      group: 'Wheels',
+      par: 5,
+      layout: { px: 280, py: 170, len: 230, fil: 50, start: 5, step: 5, max: 50, bedX: 620, tableW: 110, run: 40, pillowW: 150, toteW: 130 },
+      build(k, P) {
+        const M = k.M;
+        k.room();
+        k.box('dresser', P.px + P.run - P.tableW / 2, (P.py + k.FLOOR_Y) / 2, P.tableW, k.FLOOR_Y - P.py, { fixed: true, friction: 0 });
+        k.bed(P.bedX, k.FLOOR_Y, { pillowW: P.pillowW, toteW: P.toteW });
+        const ramp = k.plank(0, 0, P.len, 12, { fixed: true, kind: 'board', id: 'ramp' });
+        const fillet = k.plank(0, 0, P.fil + 4, 12, { fixed: true, kind: 'board' });   // a short bend at the bottom, so she doesn't stub her nose
+
+        k.box('post', P.px - 150, (P.py + 60 + k.FLOOR_Y) / 2, 10, k.FLOOR_Y - P.py - 60, { fixed: true }).collisionFilter.mask = 0;
+        const gear = k.wheel('ratchet', P.px - 150, P.py + 60, 30, { teeth: 12, tap: true, color: '#c9a35a' });
+        gear.plugin.tapHeld = true;
+        k.hazel(0, 0);
+        k.holdHazel();
+        let notch = 0;
+        const setAngle = () => {
+          const th = (P.start + notch * P.step) * Math.PI / 180, c = Math.cos(th), s = Math.sin(th);
+          // the bend meets the table top at (px, py) at half the ramp's angle; the ramp meets the bend
+          const h2 = th / 2, c2 = Math.cos(h2), s2 = Math.sin(h2);
+          M.Body.setAngle(fillet, h2);
+          M.Body.setPosition(fillet, { x: P.px - P.fil / 2 * c2 - s2 * 6, y: P.py - P.fil / 2 * s2 + c2 * 6 });
+          const qx = P.px - P.fil * c2, qy = P.py - P.fil * s2;
+          M.Body.setAngle(ramp, th);
+          M.Body.setPosition(ramp, { x: qx - P.len / 2 * c - s * 6, y: qy - P.len / 2 * s + c * 6 });
+          const u = P.len - 40, px = qx, py = qy;
+          M.Body.setAngle(k.L.hazel, th);
+          M.Body.setPosition(k.L.hazel, { x: px - u * c + s * 19, y: py - u * s - c * 19 });
+          gear.plugin.spin = notch * Math.PI / 6;
+          k.L.notch = notch;
+        };
+        gear.plugin.onTap = () => {
+          if (!k.L.held || P.start + (notch + 1) * P.step > P.max) return false;
+          notch++; setAngle();
+        };
+        setAngle();
+        return { ramp };
+      },
+      tests: [
+        ['ratchet+ratchet+ratchet+go', 'bed', 'three notches is just enough'],
+        ['ratchet+ratchet+ratchet+ratchet+ratchet+go', 'bed', 'five notches still lands on the pillow'],
+        ['ratchet+ratchet+go', 'miss', 'two notches: too slow, she hits the side of the tote'],
+        ['ratchet+ratchet+ratchet+ratchet+ratchet+ratchet+go', 'miss', 'six notches: too fast, she clips the far side'],
+        ['go', 'miss', 'no notches: she barely leaves the table'],
+      ],
+    },
+    // ---------------- Wheels 3 ----------------
+    // Runaway Cart: Hazel rides a little cart down a long slope. When it hits the bumper by the
+    // bed she keeps going and flies in. Place brake pads on the floor to slow the cart down:
+    // too fast and she sails past the bed, too slow and she falls short.
+    {
+      name: 'Runaway Cart',
+      group: 'Wheels',
+      par: 1,
+      gripDeg: 40,
+      layout: { x0: 60, y0: 110, x1: 300, T: 330, fil: 60, tableR: 520, bumpX: 511, bedX: 595, brake: 0.93, cartD: 0.002 },
+      build(k, P) {
+        const M = k.M;
+        k.room();
+        k.bed(P.bedX, k.FLOOR_Y, { pillowW: 100, toteW: 86 });
+        // a board whose top surface runs from (xa, ya) to (xb, yb)
+        const surf = (xa, ya, xb, yb, extra = 0) => {
+          const a = Math.atan2(yb - ya, xb - xa), l = Math.hypot(xb - xa, yb - ya);
+          return k.plank((xa + xb) / 2 - Math.sin(a) * 6, (ya + yb) / 2 + Math.cos(a) * 6, l + extra, 12, { fixed: true, kind: 'board', angle: a * 180 / Math.PI, friction: 0 });
+        };
+        // the slope, then a short bend down onto the table
+        const ang = Math.atan2(P.T - P.y0, P.x1 - P.x0), fa = ang / 2;
+        const bx = P.x1 - P.fil * Math.cos(fa), by = P.T - P.fil * Math.sin(fa);
+        surf(bx, by, P.x1, P.T, 2);
+        const t0 = (by - P.y0) / Math.tan(ang);
+        surf(bx - (by - P.y0) / Math.tan(ang), P.y0, bx, by, 2);
+        k.box('post', P.x0 - 20, (P.y0 + k.FLOOR_Y) / 2, 14, k.FLOOR_Y - P.y0, { fixed: true });
+        // a long low table the cart runs along
+        k.box('dresser', (P.x1 + P.tableR) / 2 - 10, (P.T + k.FLOOR_Y) / 2, P.tableR - P.x1 + 20, k.FLOOR_Y - P.T, { fixed: true, friction: 0 });
+        // the bumper that stops the cart
+        k.box('doorstop', P.bumpX, P.T - 9, 18, 18, { fixed: true, id: 'bumper' });
+        // the cart, held at the top by a pin
+        const sx = bx - (by - P.y0) / Math.tan(ang);
+        const cx = sx + 60 * Math.cos(ang) + Math.sin(ang) * 11, cy = P.y0 + 60 * Math.sin(ang) - Math.cos(ang) * 11;
+        const cart = k.box('trolley', cx, cy, 90, 22, { id: 'cart', friction: 0, density: P.cartD, angle: ang * 180 / Math.PI, air: 0 });
+        cart.frictionStatic = 0;
+        M.Body.setStatic(cart, true);   // waits for Go
+        const h = k.hazel(cx + Math.sin(ang) * 30, cy - Math.cos(ang) * 30);
+        M.Body.setAngle(h, ang);
+        // Hazel rides along (two hidden links) until the cart hits the bumper
+        const links = [-14, 14].map((dx) => M.Constraint.create({
+          bodyA: h, pointA: M.Vector.rotate({ x: dx, y: 0 }, ang), bodyB: cart, pointB: M.Vector.rotate({ x: dx, y: -30 }, ang), stiffness: 0.9, length: 0,
+        }));
+        h.collisionFilter.mask = 0xffff & ~0x0008; cart.collisionFilter.category = 0x0008;
+        M.Composite.add(k.L.engine.world, links);
+        const bumper = k.L.byId.bumper;
+        let riding = true;
+        k.tick(() => {
+          if (cart.isStatic && !k.L.held) { M.Body.setStatic(cart, false); M.Body.setDensity(cart, P.cartD); M.Body.setInertia(cart, Infinity); }
+          // the cart's wheels keep it flat on the track: tilted on the slope, level on the floor
+          if (!cart.isStatic) {
+            const want = cart.position.x < P.x1 + 20 ? ang : 0;
+            const a = cart.angle + Math.max(-0.08, Math.min(0.08, want - cart.angle));
+            M.Body.setAngle(cart, a); M.Body.setAngularVelocity(cart, 0);
+            if (riding) { M.Body.setAngle(h, a); M.Body.setAngularVelocity(h, 0); }
+          }
+          for (const p of k.L.engine.pairs.list) {
+            if (!p.isActive) continue;
+            const a = p.bodyA.parent, b = p.bodyB.parent;
+            if (riding && ((a === cart && b === bumper) || (b === cart && a === bumper))) {
+              riding = false; M.Composite.remove(k.L.engine.world, links); h.collisionFilter.mask = 0xffff;
+            }
+            // brake pads slow the cart while it rolls over them
+            const pad = a === cart && b.plugin && b.plugin.brake ? b : b === cart && a.plugin && a.plugin.brake ? a : null;
+            if (pad) M.Body.setVelocity(cart, { x: cart.velocity.x * P.brake, y: cart.velocity.y });
+          }
+        });
+        // brake pads to place (rubber mats)
+        for (const [id, w, x] of [['mat1', 60, 560], ['mat2', 60, 640]]) {
+          const b = k.piece(id, x, 110, w, { h: 6, kind: 'mat' });
+          b.plugin.brake = true;
+        }
+        k.holdHazel();
+        return { cart, pieceLabel: 'Mats' };
+      },
+      tests: [
+        ['mat1=380/327/0+go', 'bed', 'one mat on the table slows the cart just enough'],
+        ['go', 'miss', 'no mats: too fast, she sails past the bed'],
+        ['mat1=200/220/43+go', 'miss', 'a mat on the slope stops the cart dead'],
+      ],
+    },
+    // ---------------- Wheels 4 ----------------
+    // Conveyor Belt: a belt runs left or right (tap the arrow buttons). Its right end drops things
+    // into the tray of the seesaw that launches Hazel. The can is the right weight but it's held
+    // up by a magnet; the heavy books are on the belt and would go first. Send the books off the
+    // other end (they slide under the hanging can), then drop the can and run the belt right.
+    {
+      name: 'Conveyor Belt',
+      group: 'Wheels',
+      par: 3,
+      gripDeg: 25,
+      layout: {
+        beltX0: 75, beltX1: 335, beltY: 300, speed: 2.4,
+        magX: 170, magY: 212, canX: 170, canY: 240, canD: 0.035, booksX: 255, booksD: 0.01,
+        bX: 450, bY: 500, bL: 280, trayW: 62, lipH: 24, bDensity: 0.001, bedX: 700,
+      },
+      build(k, P) {
+        const M = k.M;
+        k.room();
+        k.bed(P.bedX);
+        // the belt: a long static bar; whatever touches its top gets carried along
+        const bw = P.beltX1 - P.beltX0;
+        const belt = k.box('belt', (P.beltX0 + P.beltX1) / 2, P.beltY, bw, 16, { fixed: true, friction: 0 });
+        belt.plugin.offset = 0;
+        for (const x of [P.beltX0 + 8, P.beltX1 - 8]) k.wheel(null, x, P.beltY, 8, { top: true });
+        k.box('post', P.beltX0 + 40, (P.beltY + k.FLOOR_Y) / 2, 10, k.FLOOR_Y - P.beltY, { fixed: true }).collisionFilter.mask = 0;
+        let dir = 0;
+        const btn = (id, d, x) => {
+          const b = k.box('button', x, P.beltY + 60, 40, 32, { fixed: true, id, tap: true });
+          b.collisionFilter.mask = 0;
+          b.plugin.dir = d;
+          b.plugin.onTap = () => { dir = dir === d ? 0 : d; };
+          b.plugin.lit = () => dir === d;
+          return b;
+        };
+        btn('left', -1, P.beltX0 + 120); btn('right', 1, P.beltX0 + 170);
+        k.L.beltDir = () => dir;
+        k.tick(() => {
+          belt.plugin.offset += dir * P.speed;
+          if (!dir) return;
+          for (const p of k.L.engine.pairs.list) {
+            if (!p.isActive) continue;
+            const o = p.bodyA.parent === belt ? p.bodyB.parent : p.bodyB.parent === belt ? p.bodyA.parent : null;
+            if (o && !o.isStatic && o.position.y < P.beltY) M.Body.setVelocity(o, { x: o.velocity.x + (dir * P.speed - o.velocity.x) * 0.3, y: o.velocity.y });
+          }
+        });
+        // seesaw with a tray on its high left end and Hazel on its low right end (as in Catch and Drop)
+        k.fulcrum(P.bX, P.bY + 6, 60);
+        const half = P.bL / 2, ang = Math.asin((k.FLOOR_Y - 6 - P.bY) / half);
+        const plank = k.plank(P.bX, P.bY, P.bL, 12, { id: 'seesaw', angle: ang * 180 / Math.PI, grip: true, density: P.bDensity });
+        k.pin(plank, P.bX, P.bY);
+        const at = (d, up) => ({ x: P.bX + Math.cos(ang) * d + Math.sin(ang) * up, y: P.bY + Math.sin(ang) * d - Math.cos(ang) * up });
+        for (const along of [-half + 5, -half + P.trayW]) {
+          const q = at(along, 6 + P.lipH / 2);
+          k.weld(k.box('post', q.x, q.y, 8, P.lipH, { angle: ang * 180 / Math.PI, density: 0.001 }), plank);
+        }
+        const hp = at(half - 40, 6 + 20);
+        k.hazel(hp.x, hp.y);
+        M.Body.setAngle(k.L.hazel, ang);
+        // the magnet holding the can up, and the books
+        k.box('post', P.magX, (P.magY - 15 + 120) / 2, 6, P.magY - 15 - 120, { fixed: true }).collisionFilter.mask = 0;
+        k.plank(P.magX, 116, 80, 10, { fixed: true, kind: 'shelf' }).collisionFilter.mask = 0;
+        k.magnet('mag', P.magX, P.magY, { on: true, range: 70, pull: 3, round: true, hold: true });
+        const can = k.box('can', P.canX, P.canY, 30, 38, { id: 'can', friction: 0.8 });
+        M.Body.setDensity(can, P.canD); M.Body.setInertia(can, Infinity);
+        can.plugin.metal = true;
+        const books = k.box('books', P.booksX, P.beltY - 8 - 10, 44, 20, { id: 'books', friction: 0.8 });
+        M.Body.setDensity(books, P.booksD); M.Body.setInertia(books, Infinity);
+        return { steadyGrip: true, decor: { window: false } };
+      },
+      tests: [
+        ['left,wait,wait,wait,wait,left,mag,right', 'bed', 'books off the left end, belt stopped, can dropped, belt right: the can lands in the tray'],
+        ['left,wait,wait,wait,wait,right,mag', 'bed', 'switching straight to right before dropping the can works too'],
+        ['right', 'miss', 'the books go first: too light to launch her'],
+        ['mag,right', 'miss', 'drop the can first and the books still reach the end ahead of it'],
+        ['left,mag', null, 'drop the can while the belt runs left and it goes off the wrong end'],
+      ],
+    },
+    // ---------------- Wheels 5 ----------------
+    // Paddle Wheel: balls rolled onto the paddle wheel turn it, a notch for each tennis ball and a
+    // lot for the bowling ball. A ratchet stops it turning back, and a chain turns the drawbridge
+    // Hazel sits on by the same amount. Tilt the bridge just enough for her to slide off into bed.
+    // (A ball landing on the wheel's left side pushes it the wrong way: the ratchet just holds.)
+    {
+      name: 'Paddle Wheel',
+      group: 'Wheels',
+      par: 2,
+      layout: {
+        wX: 150, wY: 330, wR: 78, paddles: 8, kick: 0.075, turn: 0.04,
+        chute: [430, 205, 238, 250],
+        pX: 330, pY: 410, bridgeL: 200, start: -20, ratio: 0.7,
+        bedX: 640, bedBase: 540,
+        balls: [['ball1', 300, 130], ['ball2', 360, 120]], bowl: [410, 120], decoy: [110, 160],
+      },
+      build(k, P) {
+        const M = k.M;
+        k.room();
+        k.bed(P.bedX, P.bedBase);
+        // the paddle wheel: a hub and paddles on an axle. It's turned by our own rule (below), so it's
+        // a fixed body that we rotate.
+        const parts = [M.Bodies.circle(P.wX, P.wY, 16)];
+        for (let i = 0; i < P.paddles; i++) {
+          const a = i / P.paddles * Math.PI * 2;
+          parts.push(M.Bodies.rectangle(P.wX + Math.cos(a) * P.wR / 2, P.wY + Math.sin(a) * P.wR / 2, P.wR, 8, { angle: a }));
+        }
+        const wheel = M.Body.create({ parts, isStatic: true, friction: 0.3 });
+        wheel.plugin = { kind: 'paddlewheel', id: 'wheel', r: P.wR, n: P.paddles };
+        M.Composite.add(k.L.engine.world, wheel);
+        k.L.parts.push(wheel); k.L.byId.wheel = wheel;
+        // the chute the balls roll down onto the wheel
+        const [cx0, cy0, cx1, cy1] = P.chute, ca = Math.atan2(cy1 - cy0, cx1 - cx0);
+        k.plank((cx0 + cx1) / 2, (cy0 + cy1) / 2, Math.hypot(cx1 - cx0, cy1 - cy0), 10, { fixed: true, kind: 'board', angle: ca * 180 / Math.PI });
+        // the drawbridge, turned with the wheel through two gears and a chain
+        const bridge = k.plank(0, 0, P.bridgeL, 12, { fixed: true, kind: 'board', id: 'bridge', grip: true });
+        const stop = k.box('post', 0, 0, 8, 30, { fixed: true });
+        const g1 = k.wheel(null, P.wX, P.wY, 22, { kind: 'gear', teeth: 10, top: true, color: '#c9a35a' });
+        const g2 = k.wheel(null, P.pX, P.pY, 22, { kind: 'gear', teeth: 10, top: true, color: '#c9a35a' });
+        k.L.chain = [g1, g2];
+        let target = 0, ang = 0;
+        const place = () => {
+          const a = (P.start * Math.PI / 180) + P.ratio * ang, c = Math.cos(a), s = Math.sin(a);
+          M.Body.setPosition(bridge, { x: P.pX + c * P.bridgeL / 2 + s * 6, y: P.pY + s * P.bridgeL / 2 - c * 6 });
+          M.Body.setAngle(bridge, a);
+          M.Body.setPosition(stop, { x: P.pX + c * 4 + s * 21, y: P.pY + s * 4 - c * 21 });
+          M.Body.setAngle(stop, a);
+          g1.plugin.spin = ang; g2.plugin.spin = ang;
+        };
+        place();
+        const counted = new Set();
+        k.tick(() => {
+          // each thing landing on the wheel's right side gives it a turn, by its weight; on the
+          // left side it would turn it backwards, which the ratchet doesn't allow
+          for (const p of k.L.engine.pairs.list) {
+            if (!p.isActive) continue;
+            const o = p.bodyA.parent === wheel ? p.bodyB.parent : p.bodyB.parent === wheel ? p.bodyA.parent : null;
+            if (!o || o.isStatic || counted.has(o) || o === k.L.hazel) continue;
+            counted.add(o);
+            if (o.position.x > P.wX) target += P.kick * o.mass;
+          }
+          if (ang < target) {
+            const d = Math.min(P.turn, target - ang);
+            ang += d;
+            M.Body.rotate(wheel, d);
+          }
+          place();
+        });
+        const a0 = P.start * Math.PI / 180;
+        k.hazel(P.pX + Math.cos(a0) * 50 + Math.sin(a0) * 19, P.pY + Math.sin(a0) * 50 - Math.cos(a0) * 19);
+        M.Body.setAngle(k.L.hazel, a0);
+        // balls hanging over the chute, and one over the wheel's left side
+        for (const [id, x, y] of [...P.balls, ['ball3', ...P.decoy]]) {
+          const b = k.ball(x, y, { id, tap: false, spin: true });
+          k.string(b, { x: 0, y: -16 }, { x, y: 40 }, { id: 'cut-' + id });
+        }
+        const bw = k.disc('wrecker', P.bowl[0], P.bowl[1], 22, { id: 'bowl', density: 0.006 });
+        k.string(bw, { x: 0, y: -20 }, { x: P.bowl[0], y: 40 }, { id: 'cut-bowl' });
+        return { rodY: 40, rodX0: 90, rodX1: 430, decor: { window: false } };
+      },
+      tests: [
+        ['cut-bowl,cut-ball1', 'bed', 'the bowling ball and one tennis ball tilt the bridge just enough'],
+        ['cut-ball2,wait,wait,cut-bowl', 'bed', 'either tennis ball, either order'],
+        ['cut-bowl', null, 'the bowling ball alone: not quite steep enough for her to slide'],
+        ['cut-ball1,cut-ball2,cut-bowl', 'miss', 'everything: too steep, she leaves the bridge too low and hits the tote'],
+        ['cut-ball3,cut-bowl', null, 'the ball over the left side pushes the wheel backwards: the ratchet just holds'],
+      ],
+    },
+    // ---------------- Wheels 6 ----------------
+    // Gear Train: a motor turns the crank gear clockwise. Drag gears onto the pegs to connect it to
+    // the winch gear, which tips Hazel's platform through a chain. Gears that touch turn opposite
+    // ways, so the number of gears in the train decides which way the platform tips: the right way
+    // slides her into bed, the wrong way dumps her on the floor. Two big gears reach, but turn the
+    // winch the wrong way; three smaller ones turn it the right way.
+    {
+      name: 'Gear Train',
+      group: 'Wheels',
+      par: 3,
+      layout: {
+        cX: 130, gY: 400, cR: 30, wX: 380, wR: 30, pegs: [200, 265, 295, 320],
+        gears: [['g25', 25, 470, 120], ['g30', 30, 540, 120], ['g40', 40, 625, 120], ['g55', 55, 725, 150]],
+        pX: 540, pY: 400, platL: 170, rate: 0.012, maxTilt: 10, bedX: 690, hzX: 30,
+      },
+      build(k, P) {
+        const M = k.M;
+        k.room();
+        k.bed(P.bedX, k.FLOOR_Y, { pillowW: 150, toteW: 130 });
+        // the motor and its crank gear, and the winch gear
+        k.box('motor', P.cX, P.gY + 58, 70, 44, { fixed: true }).collisionFilter.mask = 0;
+        const crank = k.wheel('crank', P.cX, P.gY, P.cR, { teeth: 10, color: '#d9a03f' });
+        const winch = k.wheel('winch', P.wX, P.gY, P.wR, { teeth: 10, color: '#7fb0d6' });
+        k.box('post', P.wX, (P.gY + k.FLOOR_Y) / 2, 10, k.FLOOR_Y - P.gY, { fixed: true }).collisionFilter.mask = 0;
+        for (const x of P.pegs) k.gearPeg(x, P.gY);
+        for (const [id, r, x, y] of P.gears) k.gearPiece(id, x, y, r, { teeth: Math.round(r / 2.6), color: '#b8bec6' });
+        // Hazel's platform on a pivot gear, linked to the winch by a chain
+        const pg = k.wheel(null, P.pX, P.pY, 20, { kind: 'gear', teeth: 9, top: true, color: '#7fb0d6' });
+        k.L.chain = [winch, pg];
+        k.box('post', P.pX, (P.pY + k.FLOOR_Y) / 2, 10, k.FLOOR_Y - P.pY, { fixed: true }).collisionFilter.mask = 0;
+        const plat = k.plank(P.pX, P.pY - 6, P.platL, 12, { fixed: true, kind: 'board', id: 'platform', grip: true });
+        k.hazel(P.pX + P.hzX, P.pY - 12 - 19);
+        k.holdHazel();
+        // After Go, the motor runs: work out which gears mesh (their edges touch), spin them all,
+        // and tip the platform whichever way the winch turns.
+        let dir = null, tilt = 0;
+        const all = () => [crank, winch, ...k.L.pieces.filter((g) => g.plugin.placed)];
+        const rOf = (g) => g.plugin.gear || g.plugin.r;
+        const solve = () => {
+          const gs = all(), spin = new Map([[crank, 1]]), queue = [crank];
+          while (queue.length) {
+            const a = queue.shift();
+            for (const b of gs) {
+              if (spin.has(b)) continue;
+              const d = Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y);
+              if (Math.abs(d - rOf(a) - rOf(b)) < 4) { spin.set(b, -spin.get(a)); queue.push(b); }
+            }
+          }
+          return spin;
+        };
+        let spins = null;
+        k.tick(() => {
+          if (k.L.held) return;
+          if (!spins) { spins = solve(); dir = spins.get(winch) || 0; k.L.winchDir = dir; }
+          for (const [g, sgn] of spins) g.plugin.spin += sgn * 0.05 * 30 / rOf(g);
+          if (dir && Math.abs(tilt) < P.maxTilt * Math.PI / 180) {
+            tilt += dir * P.rate;
+            pg.plugin.spin = winch.plugin.spin;
+            M.Body.setAngle(plat, tilt);
+            M.Body.setPosition(plat, { x: P.pX + Math.sin(tilt) * 6, y: P.pY - Math.cos(tilt) * 6 });
+          }
+        });
+        k.L.solveGears = solve;
+        return { pieceLabel: 'Gears', decor: { window: false } };
+      },
+      tests: [
+        ['g40=200/400+g25=265/400+g30=320/400+go', 'bed', 'big, small, medium: three gears turn the winch clockwise, and the platform tips her into bed'],
+        ['g40=200/400+g55=295/400+go', 'miss', 'the two biggest gears reach too, but turn the winch the wrong way: she slides off the back'],
+        ['g30=200/400+g25=265/400+g40=320/400+go', null, 'wrong order: the teeth do not meet, so nothing turns'],
+        ['go', null, 'no gears: the motor turns the crank and nothing else'],
+      ],
+    },
   ];
 
   window.NAP_LEVELS = LEVELS;

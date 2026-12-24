@@ -157,6 +157,7 @@
       const inside = b.circleRadius ? Math.hypot(b.position.x - p.x, b.position.y - p.y) < b.circleRadius + 8
         : M.Vertices.contains(b.vertices, p) || M.Query.point([b], p).length > 0 ||
           Math.hypot(b.position.x - p.x, b.position.y - p.y) < 14;
+      if (inside && b.plugin.onTap) { if (NAP.act(M, G.engine.world, G.L, b.plugin.id) !== false) { if (!G.L.pieces) G.taps++; G.puffs.push({ x: b.position.x, y: b.position.y, r: 18, life: 12 }); } return true; }
       if (inside && b.plugin.magnet && !G.L.held) { NAP.toggleMagnet(G.L, b); if (!G.L.pieces) G.taps++; G.puffs.push({ x: b.position.x, y: b.position.y, r: 18, life: 12 }); return true; }
       if (inside) { knock(b); return true; }
     }
@@ -190,7 +191,7 @@
   // Tiles for the level picker, in two sections: Training (small tiles) and Challenge.
   function menuTiles() {
     const tiles = [];
-    const sections = [['Training', 150, 96], ['Challenge', 300, 110]];
+    const sections = [['Training', 132, 86], ['Challenge', 262, 96], ['Wheels', 400, 96]];
     for (const [group, y0, th] of sections) {
       const idx = LEVELS.map((lv, i) => i).filter((i) => (LEVELS[i].group || 'Training') === group);
       const gap = 10, tw = Math.min(210, (650 - gap * (idx.length - 1)) / idx.length);
@@ -219,7 +220,12 @@
     }
     if (G.L.held) {
       if (hit(GO_BTN, p)) { NAP.go(M, G.L); return; }
-      const b = pieceAt(p);
+      const b = G.L.pieces ? pieceAt(p) : null;
+      if (!b) {   // machine parts that work before Go (like a ratchet)
+        const m = G.L.parts.find((q) => q.plugin.tapHeld && M.Query.point([q], p).length);
+        if (m) tapAt(m.position);
+        return;
+      }
       if (b) drag = b.hand ? { rotate: b.piece } : { move: b.piece, dx: b.piece.position.x - p.x, dy: b.piece.position.y - p.y };
       return;
     }
@@ -228,11 +234,14 @@
   // Build mode: which board (or its turning dot) is under point p?
   const handle = (b) => ({ x: b.position.x + Math.cos(b.angle) * (b.plugin.w / 2 + 14), y: b.position.y + Math.sin(b.angle) * (b.plugin.w / 2 + 14) });
   function pieceAt(p) {
+    for (const b of [...G.L.pieces].reverse()) if (b.plugin.gear && Math.hypot(b.position.x - p.x, b.position.y - p.y) < b.plugin.gear + 4) return { piece: b };
     for (const b of [...G.L.pieces].reverse()) {
+      if (b.plugin.gear) continue;
       const q = handle(b);
       if (Math.hypot(q.x - p.x, q.y - p.y) < 16) return { piece: b, hand: true };
     }
     for (const b of [...G.L.pieces].reverse()) {
+      if (b.plugin.gear) continue;
       const c = Math.cos(b.angle), sn = Math.sin(b.angle), dx = p.x - b.position.x, dy = p.y - b.position.y;
       if (Math.abs(dx * c + dy * sn) < b.plugin.w / 2 + 6 && Math.abs(-dx * sn + dy * c) < 16) return { piece: b };
     }
@@ -246,7 +255,7 @@
     countBoards();
   }
   canvas.addEventListener('wheel', (e) => {
-    if (!G.L.held) return;
+    if (!G.L.held || !G.L.pieces) return;
     const b = pieceAt(toWorld(e.clientX, e.clientY));
     if (b) { e.preventDefault(); turnTo(b.piece, deg(b.piece) + (e.deltaY > 0 ? 5 : -5)); }
   }, { passive: false });
@@ -427,8 +436,57 @@
 
   // Draw one part. `b` is a Matter body, or a stand-in { position, angle, plugin, ... } for
   // parts that were knocked out and are flying off screen.
+  // A wheel: a pulley (grooved), a gear (with teeth) or a cart wheel. plugin.spin turns it.
+  function drawWheel(b) {
+    const P = b.plugin, r = P.r;
+    ctx.save(); ctx.translate(b.position.x, b.position.y); ctx.rotate(P.spin || 0);
+    if (P.teeth) {
+      const n = P.teeth, ri = r - 5;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a0 = (i / n) * Math.PI * 2, a1 = ((i + 0.25) / n) * Math.PI * 2, a2 = ((i + 0.5) / n) * Math.PI * 2, a3 = ((i + 0.75) / n) * Math.PI * 2;
+        ctx.lineTo(Math.cos(a0) * ri, Math.sin(a0) * ri); ctx.lineTo(Math.cos(a1) * (r + 1), Math.sin(a1) * (r + 1));
+        ctx.lineTo(Math.cos(a2) * (r + 1), Math.sin(a2) * (r + 1)); ctx.lineTo(Math.cos(a3) * ri, Math.sin(a3) * ri);
+      }
+      ctx.closePath(); ctx.fillStyle = P.color || '#b8bec6'; ctx.fill(); ctx.strokeStyle = '#6f767e'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.arc(0, 0, ri * 0.62, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = P.color || '#8d959d'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#5b6168'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, r - 3, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#c3c9d0'; ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = '#6f767e'; ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6); ctx.stroke(); }
+    ctx.fillStyle = '#4a4f55'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
   function drawPart(b) {
     const P = b.plugin, kind = P.kind;
+    if (kind === 'wheel' || kind === 'gear') { if (!P.top) drawWheel(b); return; }
+    if (kind === 'gearpiece') {
+      drawWheel(b);
+      if (!P.placed) { ctx.strokeStyle = 'rgba(90,70,54,0.6)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(b.position.x, b.position.y, P.r + 5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+      return;
+    }
+    if (kind === 'paddlewheel') {   // hub and paddles, in painted wood
+      for (const part of b.parts.slice(1)) {
+        ctx.beginPath(); part.vertices.forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y))); ctx.closePath();
+        ctx.fillStyle = part.circleRadius ? '#7d5a3c' : '#5aa9d6'; ctx.fill(); ctx.strokeStyle = '#2f7aa8'; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(47,122,168,0.5)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(b.position.x, b.position.y, P.r * 0.75, 0, Math.PI * 2); ctx.stroke();
+      return;
+    }
+    if (kind === 'lift') {   // drawn straight from its outline, in wood
+      for (const part of b.parts.length > 1 ? b.parts.slice(1) : [b]) {
+        ctx.save(); ctx.translate(part.position.x, part.position.y); ctx.rotate(part.angle);
+        const w = Math.hypot(part.vertices[1].x - part.vertices[0].x, part.vertices[1].y - part.vertices[0].y);
+        const h = Math.hypot(part.vertices[2].x - part.vertices[1].x, part.vertices[2].y - part.vertices[1].y);
+        drawWood(w, h, '#c8905a'); ctx.restore();
+      }
+      return;
+    }
     if (kind === 'fulcrum' || ((kind === 'basket' || kind === 'bag' || kind === 'bucket') && b.parts)) {
       // shapes drawn straight from their outline
       const parts = b.parts && b.parts.length > 1 ? b.parts.slice(1) : [b];
@@ -468,6 +526,36 @@
       case 'doorstop': {
         ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(-P.w / 2, P.h / 2); ctx.lineTo(P.w / 2, P.h / 2); ctx.lineTo(-P.w / 2, -P.h / 2); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = '#8e2a20'; ctx.lineWidth = 1.5; ctx.stroke();
+        break;
+      }
+      case 'belt': {   // a conveyor belt: dark rubber with ridges that move as it runs
+        ctx.fillStyle = '#3d4248'; roundRect(-P.w / 2, -P.h / 2, P.w, P.h, P.h / 2); ctx.fill();
+        ctx.save(); ctx.beginPath(); roundRect(-P.w / 2 + 2, -P.h / 2 + 2, P.w - 4, P.h - 4, P.h / 2 - 2); ctx.clip();
+        ctx.strokeStyle = '#6a727b'; ctx.lineWidth = 2;
+        const off = ((P.offset || 0) % 14 + 14) % 14;
+        for (let x = -P.w / 2 - 14 + off; x < P.w / 2 + 14; x += 14) { ctx.beginPath(); ctx.moveTo(x, -P.h / 2); ctx.lineTo(x - 4, P.h / 2); ctx.stroke(); }
+        ctx.restore();
+        break;
+      }
+      case 'button': {   // an arrow button; lit while the belt runs that way
+        const lit = P.lit && P.lit();
+        ctx.fillStyle = lit ? '#ff3e9b' : '#fff'; roundRect(-P.w / 2, -P.h / 2, P.w, P.h, 8); ctx.fill();
+        ctx.strokeStyle = '#ff3e9b'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = lit ? '#fff' : '#ff3e9b';
+        ctx.beginPath(); ctx.moveTo(P.dir * 10, 0); ctx.lineTo(-P.dir * 6, -9); ctx.lineTo(-P.dir * 6, 9); ctx.closePath(); ctx.fill();
+        break;
+      }
+      case 'motor': {   // a little electric motor that turns the crank gear
+        ctx.fillStyle = '#6f7a85'; roundRect(-P.w / 2, -P.h / 2, P.w, P.h, 8); ctx.fill();
+        ctx.fillStyle = '#56606a'; for (let x = -P.w / 2 + 10; x < P.w / 2 - 6; x += 9) ctx.fillRect(x, -P.h / 2 + 8, 4, P.h - 16);
+        ctx.fillStyle = (G.L.held || G.phase !== 'play') ? '#9aa1a9' : '#5ad06a'; ctx.beginPath(); ctx.arc(P.w / 2 - 10, -P.h / 2 + 10, 4, 0, Math.PI * 2); ctx.fill();
+        break;
+      }
+      case 'mat': {   // a rubber brake mat
+        ctx.fillStyle = '#3d4248'; roundRect(-P.w / 2, -P.h / 2, P.w, P.h, 2); ctx.fill();
+        ctx.strokeStyle = '#5c636b'; ctx.lineWidth = 1;
+        for (let x = -P.w / 2 + 5; x < P.w / 2; x += 6) { ctx.beginPath(); ctx.moveTo(x, -P.h / 2); ctx.lineTo(x, P.h / 2); ctx.stroke(); }
+        if (!P.placed) { ctx.strokeStyle = 'rgba(90,70,54,0.6)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeRect(-P.w / 2 - 3, -P.h / 2 - 3, P.w + 6, P.h + 6); ctx.setLineDash([]); }
         break;
       }
       case 'piece': {
@@ -602,6 +690,18 @@
       }
       if (!s.c.bodyB) { ctx.fillStyle = '#6e5238'; ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill(); }
     }
+    // pulley ropes: up from one end, over both wheels, down to the other end
+    for (const p of G.L.pulleys || []) {
+      const a = p.A(), b = p.B(), ta = p.wpt(p.wa, p.sa), tb = p.wpt(p.wb, p.sb);
+      const ra = p.wa.plugin.r, rb = p.wb.plugin.r;
+      ctx.strokeStyle = '#d9c9a6'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(ta.x, ta.y);
+      ctx.arc(p.wa.position.x, p.wa.position.y, ra, p.sa < 0 ? Math.PI : 0, -Math.PI / 2, p.sa > 0);
+      ctx.lineTo(p.wb.position.x, p.wb.position.y - rb);
+      ctx.arc(p.wb.position.x, p.wb.position.y, rb, -Math.PI / 2, p.sb > 0 ? 0 : Math.PI, p.sb < 0);
+      ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.strokeStyle = '#8f7b5a'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
+    }
     // freshly cut strings: two loose ends that fade away
     for (const s of G.snips) {
       ctx.globalAlpha = s.life / 24;
@@ -678,7 +778,7 @@
     ctx.font = 'bold 22px system-ui, sans-serif';
     ctx.fillText(`${G.index + 1}. ${G.level.name}`, 20, 30);
     ctx.font = '600 17px system-ui, sans-serif'; ctx.fillStyle = '#7a6352';
-    ctx.fillText(`${G.L.pieces ? "Boards" : "Taps"}: ${G.taps}`, 20, 56);
+    ctx.fillText(`${G.L.pieces ? (G.L.pieceLabel || "Boards") : "Taps"}: ${G.taps}`, 20, 56);
     if (G.L.held && G.phase === 'play') pinkButton(GO_BTN);
     // reset button
     roundButton(RESET_BTN);
@@ -740,12 +840,12 @@
   function drawMenu() {
     if (!menuOpen) return;
     dim(); dim();
-    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 345, 60, 690, 380, 24); ctx.fill();
+    ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 345, 50, 690, 466, 24); ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#5a4636'; ctx.font = 'bold 28px system-ui, sans-serif';
-    ctx.fillText('Pick a level', W / 2, 96);
+    ctx.fillText('Pick a level', W / 2, 84);
     const tiles = menuTiles();
-    for (const group of ['Training', 'Challenge']) {
+    for (const group of ['Training', 'Challenge', 'Wheels']) {
       const first = tiles.find((t) => t.group === group);
       if (!first) continue;
       ctx.textAlign = 'left'; ctx.fillStyle = '#9a7f66'; ctx.font = 'bold 14px system-ui, sans-serif';
@@ -754,7 +854,7 @@
     }
     for (const t of tiles) {
       const cur = t.i === G.index;
-      ctx.fillStyle = cur ? '#ffe1ee' : (t.group === 'Challenge' ? '#f3e2cc' : '#f6ead8'); roundRect(t.x, t.y, t.w, t.h, 14); ctx.fill();
+      ctx.fillStyle = cur ? '#ffe1ee' : ({ Challenge: '#f3e2cc', Wheels: '#e8e4d6' }[t.group] || '#f6ead8'); roundRect(t.x, t.y, t.w, t.h, 14); ctx.fill();
       if (cur) { ctx.strokeStyle = '#ff3e9b'; ctx.lineWidth = 3; ctx.stroke(); }
       ctx.fillStyle = '#ff3e9b'; ctx.font = `bold ${t.small ? 24 : 30}px system-ui, sans-serif`;
       ctx.fillText(String(t.i + 1), t.x + t.w / 2, t.y + 24);
@@ -770,6 +870,15 @@
     drawRoom();
     for (const b of G.L.parts) drawPart(b);
     drawStrings();
+    if (G.L.chain) {   // a bike chain looped round two gears
+      const [a, c] = G.L.chain, r = a.plugin.r - 2, dx = c.position.x - a.position.x, dy = c.position.y - a.position.y, d = Math.hypot(dx, dy) || 1;
+      const nx = -dy / d * r, ny = dx / d * r;
+      ctx.strokeStyle = '#4a4f55'; ctx.lineWidth = 3; ctx.setLineDash([4, 2]); ctx.lineDashOffset = -(a.plugin.spin || 0) * r;
+      ctx.beginPath(); ctx.moveTo(a.position.x + nx, a.position.y + ny); ctx.lineTo(c.position.x + nx, c.position.y + ny);
+      ctx.moveTo(a.position.x - nx, a.position.y - ny); ctx.lineTo(c.position.x - nx, c.position.y - ny); ctx.stroke();
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
+    }
+    for (const b of G.L.parts) if ((b.plugin.kind === 'wheel' || b.plugin.kind === 'gear') && b.plugin.top) drawWheel(b);
     drawPins();
     drawTote();
     drawPillow();

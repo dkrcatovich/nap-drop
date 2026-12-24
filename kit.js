@@ -242,6 +242,18 @@
         L.pieces.push(b);
         return b;
       },
+      // A gear the player drags onto a peg before pressing Go (it snaps onto the nearest free peg).
+      gearPiece(id, x, y, r, o = {}) {
+        const b = M.Bodies.circle(x, y, r, { isStatic: true });
+        add(b, 'gearpiece', { id, r, w: r * 2, h: r * 2 });
+        b.collisionFilter.mask = 0;
+        Object.assign(b.plugin, { piece: true, gear: r, teeth: o.teeth || Math.round(r / 3), spin: 0, home: { x, y, angle: 0 }, color: o.color });
+        L.pieces = L.pieces || [];
+        L.pieces.push(b);
+        return b;
+      },
+      // pegs that gears snap onto
+      gearPeg(x, y) { (L.pegs = L.pegs || []).push({ x, y }); kit.peg(x, y, { r: 5 }).collisionFilter.mask = 0; },
       // Hazel waits, frozen, until the player presses Go.
       holdHazel() { L.held = true; M.Body.setStatic(L.hazel, true); },
 
@@ -261,6 +273,59 @@
         L.magnets = L.magnets || [];
         L.magnets.push(b);
         return b;
+      },
+
+      // ---- wheels and machines ----
+      // Run f(M, L) every physics step (like a per-frame callback), before the engine moves.
+      tick(f) { (L.ticks = L.ticks || []).push(f); },
+      // Keep `b` sliding straight up and down at its current x (a lift in a shaft).
+      slider(b) {
+        const x = b.position.x;
+        M.Body.setInertia(b, Infinity);
+        kit.tick(() => { if (b.position.x !== x) M.Body.setPosition(b, { x, y: b.position.y }); M.Body.setVelocity(b, { x: 0, y: b.velocity.y }); });
+      },
+      // A wheel drawn at (x, y): a pulley, a gear or a cart wheel. Ghost (nothing collides).
+      // o.teeth draws gear teeth; o.spin is read by the drawing code (radians).
+      wheel(id, x, y, r, o = {}) {
+        const b = M.Bodies.circle(x, y, r, { isStatic: true });
+        b.collisionFilter.mask = 0;
+        add(b, o.kind || 'wheel', { id, r, ...o });
+        b.plugin.teeth = o.teeth || 0; b.plugin.spin = 0; b.plugin.color = o.color; b.plugin.top = !!o.top;
+        return b;
+      },
+      // A rope from a point on `a`, up over pulley wheel wa, across to wheel wb and down to a
+      // point on `b`. It can go slack but never stretch. (Python analogy: a constraint we
+      // enforce ourselves each step, since Matter.js has no pulley.)
+      pulley(a, pa, b, pb, wa, wb) {
+        const wpt = (w, side) => ({ x: w.position.x + side * w.plugin.r, y: w.position.y });
+        const A = () => M.Vector.add(a.position, M.Vector.rotate(pa, a.angle));
+        const B = () => M.Vector.add(b.position, M.Vector.rotate(pb, b.angle));
+        const sa = Math.sign(A().x - wa.position.x) || -1, sb = Math.sign(B().x - wb.position.x) || 1;
+        const len0 = () => M.Vector.magnitude(M.Vector.sub(wpt(wa, sa), A())) + M.Vector.magnitude(M.Vector.sub(wpt(wb, sb), B()));
+        const p = { a, b, A, B, wa, wb, sa, sb, len: len0(), wpt };
+        (L.pulleys = L.pulleys || []).push(p);
+        let lastA = A().y;
+        kit.tick(() => {
+          const pA = A(), pB = B(), ta = wpt(wa, sa), tb = wpt(wb, sb);
+          const dA = M.Vector.sub(ta, pA), dB = M.Vector.sub(tb, pB);
+          const la = M.Vector.magnitude(dA) || 1, lb = M.Vector.magnitude(dB) || 1;
+          const ex = la + lb - p.len;
+          // spin the wheels as the rope runs over them, for looks
+          wa.plugin.spin += (pA.y - lastA) / wa.plugin.r; wb.plugin.spin -= (pA.y - lastA) / wb.plugin.r; lastA = pA.y;
+          if (ex <= 0) return;
+          const ua = M.Vector.div(dA, la), ub = M.Vector.div(dB, lb);
+          const ia = a.isStatic ? 0 : 1 / a.mass, ib = b.isStatic ? 0 : 1 / b.mass;
+          if (ia + ib === 0) return;
+          const rate = -(M.Vector.dot(a.velocity, ua) + M.Vector.dot(b.velocity, ub));
+          if (rate > 0) {
+            const lam = rate / (ia + ib);
+            if (ia) M.Body.setVelocity(a, M.Vector.add(a.velocity, M.Vector.mult(ua, lam * ia)));
+            if (ib) M.Body.setVelocity(b, M.Vector.add(b.velocity, M.Vector.mult(ub, lam * ib)));
+          }
+          if (ia) M.Body.setPosition(a, M.Vector.add(a.position, M.Vector.mult(ua, ex * ia / (ia + ib))));
+          if (ib) M.Body.setPosition(b, M.Vector.add(b.position, M.Vector.mult(ub, ex * ib / (ia + ib))));
+        });
+        return p;
       },
 
       done(extra = {}) { return Object.assign(L, extra); },
@@ -289,6 +354,16 @@
   function place(M, L, id, x, y, deg = 0) {
     const b = L.byId[id];
     if (!L.held || !b || !b.plugin.piece) return false;
+    if (b.plugin.gear) {
+      // gears snap onto the nearest free peg nearby; dropped anywhere else they're just set aside
+      const free = (L.pegs || []).filter((p) => !L.pieces.some((o) => o !== b && o.plugin.onPeg === p));
+      let best = null, bd = 34;
+      for (const p of free) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } }
+      b.plugin.onPeg = best;
+      M.Body.setPosition(b, best ? { x: best.x, y: best.y } : { x, y });
+      b.plugin.placed = !!best;
+      return true;
+    }
     M.Body.setPosition(b, { x, y });
     M.Body.setAngle(b, deg * Math.PI / 180);
     const h = b.plugin.home;
@@ -329,6 +404,8 @@
     if (id === 'go') return go(M, L);
     const t = L.byId[id];
     if (t && t.plugin && t.plugin.magnet) return L.held ? undefined : toggleMagnet(L, t);   // magnets wait for Go
+    // machine parts (a crank, a switch...) run their own code; o.tapHeld lets them work before Go
+    if (t && t.plugin && t.plugin.onTap) return L.held && !t.plugin.tapHeld ? false : t.plugin.onTap();
     if (!t) throw new Error('No such thing: ' + id);
     if (t.c && t.kind === 'pin') pullPin(M, world, L, t);
     else if (t.c) cutString(M, world, L, t);
@@ -354,6 +431,7 @@
   // Call once per physics step (like a per-frame callback in pygame).
   function grip(M, L, gripDeg = 8) {
     magnetForces(M, L);
+    if (L.ticks) for (const f of L.ticks) f(M, L);
     if (L.held) return;
     const h = L.hazel, now = touching(L);
     L.gripDeg = gripDeg;
