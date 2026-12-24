@@ -107,7 +107,7 @@
     setPhase('won');
     const par = G.level.par;
     G.stars = G.taps <= par ? 3 : G.taps <= par + 2 ? 2 : 1;
-    if (G.stars > bestStars(G.index)) store.set('best' + G.index, G.stars);
+    if (G.stars > bestStars(G.index)) { store.set('best' + G.index, G.stars); if (window.onNapProgress) window.onNapProgress(); }   // (copied to the cloud if signed in)
     // Curl up level, resting on the pillow. (If she landed on her side or rear, her body box
     // was standing taller, so just straightening it would leave her floating above the bed.)
     M.Body.setAngle(G.L.hazel, 0);
@@ -280,6 +280,7 @@
   });
   window.addEventListener('pointerup', () => { drag = null; });
   window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON')) return;   // typing in the sign-in box
     // Space or R restarts the level right away (like the round arrow button)
     // (in a build level the boards stay put; the grid menu starts the level fresh)
     if (e.key === ' ' || e.key === 'r' || e.key === 'R') { e.preventDefault(); retry(); }
@@ -855,12 +856,19 @@
   }
 
   function drawMenu() {
+    document.body.classList.toggle('menu-open', menuOpen);   // shows the sign-in box (an HTML element)
     if (!menuOpen) return;
     dim(); dim();
     ctx.fillStyle = '#fffaf2'; roundRect(W / 2 - 345, 50, 690, 434, 24); ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#5a4636'; ctx.font = 'bold 28px system-ui, sans-serif';
     ctx.fillText('Pick a level', W / 2, 84);
+    // your progress: stars so far out of all there are
+    const total = LEVELS.reduce((n, lv, i) => n + bestStars(i), 0);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#9a7f66'; ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.fillText(`${total} / ${LEVELS.length * 3}`, W / 2 + 312, 84);
+    drawStar(W / 2 + 326, 83, 8, true);
+    ctx.textAlign = 'center';
     const tiles = menuTiles();
     for (const group of ['Training', 'Challenge']) {   // (the third row has no heading)
       const first = tiles.find((t) => t.group === group);

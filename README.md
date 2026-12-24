@@ -86,3 +86,7 @@ A few physics notes, in case something feels odd:
 - The bed can ride on a cart (`k.bed(x, y, { cart: true })`); the win check and the soft-pillow damping
   measure Hazel's speed relative to the bed, so landing on a rolling bed works.
 - The bottom row of each tennis-ball pyramid is pinned in place so the stacks don't slowly splay apart.
+
+## Sign-in (optional)
+
+The level picker has a "Sign in" box (Google or an emailed link). If DK has approved your email, your best stars are copied to the shared Firebase project (`players/{uid}.apps.napDrop`) and merged across devices, keeping the higher star count per level. Everyone else keeps their stars on the device. `cloud.js` is the Firebase part (the library in `vendor/firebase` only loads once you sign in); `account.js` is the sign-in box and how stars are packed up. Sign-in only works on authorized domains (localhost and dkrcatovich.github.io). No rules change was needed: the shared rules already let each player save any game's slot.

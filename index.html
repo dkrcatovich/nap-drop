@@ -16,6 +16,9 @@
 </head>
 <body>
   <canvas id="game" aria-label="Hazel's Nap Drop game"></canvas>
+  <!-- optional sign-in, shown under the level picker (see account.js) -->
+  <div id="account"></div>
+  <div id="modal" class="modal" hidden><div class="mbox" id="mbox" role="dialog" aria-modal="true"></div></div>
   <!-- Like Python imports, order matters: each file can use what the earlier ones defined. -->
   <script src="vendor/matter.min.js"></script>
   <script src="dog-sprite.js"></script>
@@ -23,6 +26,8 @@
   <script src="kit.js"></script>
   <script src="levels.js"></script>
   <script src="game.js"></script>
+  <script src="cloud.js"></script>
+  <script src="account.js"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));

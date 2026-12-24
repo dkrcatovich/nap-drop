@@ -18,3 +18,28 @@ canvas {
   height: 100dvh;
   touch-action: none;
 }
+
+/* Sign-in box: only shown while the level picker is open. */
+#account {
+  display: none;
+  position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  max-width: calc(100vw - 24px); box-sizing: border-box;
+  background: #fffaf2; color: #5a4636; border-radius: 14px; padding: 8px 14px;
+  font: 15px system-ui, sans-serif; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+  -webkit-user-select: text; user-select: text;
+}
+body.menu-open #account { display: block; }
+#account small { color: #8a7360; font-size: 13.5px; }
+#account .link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: #ff3e9b; cursor: pointer; text-decoration: underline; }
+
+/* sign-in dialog */
+.modal { position: fixed; inset: 0; background: rgba(60,40,30,0.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+.modal[hidden] { display: none; }
+.mbox { background: #fffaf2; color: #5a4636; border-radius: 20px; padding: 22px; width: min(400px, 100%); box-sizing: border-box; box-shadow: 0 10px 40px rgba(0,0,0,0.3); font: 16px system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
+.mbox h2 { margin: 0 0 6px; font-size: 24px; }
+.mbox p { margin: 6px 0; color: #8a7360; }
+.mbox .btn { display: block; width: 100%; margin-top: 8px; padding: 11px; border: 0; border-radius: 12px; font: 700 16px system-ui, sans-serif; background: #ff3e9b; color: #fff; cursor: pointer; }
+.mbox .btn.alt { background: #f3e2cc; color: #5a4636; }
+.mbox .or { text-align: center; font-size: 13px; margin: 16px 0 4px; }
+.mbox input { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border-radius: 12px; border: 2px solid #e6d3bb; margin-top: 4px; }
+.mbox .msg { color: #5a4636; font-size: 14.5px; min-height: 1.5em; }
