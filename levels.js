@@ -821,7 +821,7 @@
       name: 'Ratchet Ramp',
       group: 'Wheels',
       par: 5,
-      layout: { px: 280, py: 170, len: 230, fil: 50, start: 5, step: 5, max: 50, bedX: 620, tableW: 110, run: 40, pillowW: 150, toteW: 130 },
+      layout: { px: 280, py: 230, len: 230, fil: 50, start: 5, step: 5, max: 50, bedX: 590, tableW: 110, run: 40, pillowW: 150, toteW: 130, rackX: 110, gearY: 420 },
       build(k, P) {
         const M = k.M;
         k.room();
@@ -830,12 +830,13 @@
         const ramp = k.plank(0, 0, P.len, 12, { fixed: true, kind: 'board', id: 'ramp' });
         const fillet = k.plank(0, 0, P.fil + 4, 12, { fixed: true, kind: 'board' });   // a short bend at the bottom, so she doesn't stub her nose
 
-        k.box('post', P.px - 150, (P.py + 60 + k.FLOOR_Y) / 2, 10, k.FLOOR_Y - P.py - 60, { fixed: true }).collisionFilter.mask = 0;
-        const gear = k.wheel('ratchet', P.px - 150, P.py + 60, 30, { teeth: 12, tap: true, color: '#c9a35a' });
+        // the ratchet gear turns a toothed post (a rack) that pushes the ramp's high end up
+        const gear = k.wheel('ratchet', P.rackX + 9 + 30, P.gearY, 30, { teeth: 12, tap: true, color: '#c9a35a' });
         gear.plugin.tapHeld = true;
         k.hazel(0, 0);
         k.holdHazel();
         let notch = 0;
+        k.L.rack = { x: P.rackX, top: 0, w: 18, gear };
         const setAngle = () => {
           const th = (P.start + notch * P.step) * Math.PI / 180, c = Math.cos(th), s = Math.sin(th);
           // the bend meets the table top at (px, py) at half the ramp's angle; the ramp meets the bend
@@ -848,7 +849,10 @@
           const u = P.len - 40, px = qx, py = qy;
           M.Body.setAngle(k.L.hazel, th);
           M.Body.setPosition(k.L.hazel, { x: px - u * c + s * 19, y: py - u * s - c * 19 });
-          gear.plugin.spin = notch * Math.PI / 6;
+          gear.plugin.spin = -notch * Math.PI / 6;
+          // top of the rack: where the ramp's underside crosses x = rackX
+          k.L.rack.top = qy - (qx - P.rackX) * Math.tan(th) + 6 / Math.cos(th);
+          k.L.rack.shift = notch;
           k.L.notch = notch;
         };
         gear.plugin.onTap = () => {
@@ -860,9 +864,9 @@
       },
       tests: [
         ['ratchet+ratchet+ratchet+go', 'bed', 'three notches is just enough'],
-        ['ratchet+ratchet+ratchet+ratchet+ratchet+go', 'bed', 'five notches still lands on the pillow'],
+        ['ratchet+ratchet+ratchet+ratchet+ratchet+ratchet+go', 'bed', 'six notches still lands on the pillow'],
         ['ratchet+ratchet+go', 'miss', 'two notches: too slow, she hits the side of the tote'],
-        ['ratchet+ratchet+ratchet+ratchet+ratchet+ratchet+go', 'miss', 'six notches: too fast, she clips the far side'],
+        ['ratchet+ratchet+ratchet+ratchet+ratchet+ratchet+ratchet+go', 'miss', 'seven notches: too fast, she clips the far side'],
         ['go', 'miss', 'no notches: she barely leaves the table'],
       ],
     },

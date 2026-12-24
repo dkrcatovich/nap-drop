@@ -461,6 +461,23 @@
     ctx.restore();
   }
 
+  // A toothed rack (a post with teeth) pushed up by a gear, holding up the end of a ramp.
+  function drawRack(R) {
+    const x = R.x, top = R.top, w = R.w;
+    ctx.fillStyle = '#9aa1a9'; ctx.fillRect(x - w / 2, top, w, FLOOR_Y - top);
+    ctx.fillStyle = '#7d848c';
+    const pitch = 2 * Math.PI * R.gear.plugin.r / R.gear.plugin.teeth;   // tooth spacing matches the gear's
+    for (let y = FLOOR_Y - 4; y > top + 4; y -= pitch) { ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w / 2 + 6, y - pitch / 4); ctx.lineTo(x + w / 2 + 6, y - pitch * 3 / 4); ctx.lineTo(x + w / 2, y - pitch); ctx.fill(); }
+    ctx.fillStyle = '#6f767e'; roundRect(x - w / 2 - 3, top - 4, w + 6, 8, 3); ctx.fill();
+    // the pawl: a little catch that lets the gear turn one way only
+    const g = R.gear.position, r = R.gear.plugin.r;
+    ctx.strokeStyle = '#5b6168'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(g.x + r + 16, g.y - r - 4); ctx.lineTo(g.x + r * 0.55, g.y - r * 0.75); ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = '#4a4f55'; ctx.beginPath(); ctx.arc(g.x + r + 16, g.y - r - 4, 4, 0, Math.PI * 2); ctx.fill();
+    // a bracket holding the gear
+    ctx.fillStyle = '#b98352'; ctx.fillRect(g.x - 5, g.y, 10, FLOOR_Y - g.y);
+  }
+
   function drawPart(b) {
     const P = b.plugin, kind = P.kind;
     if (kind === 'wheel' || kind === 'gear') { if (!P.top) drawWheel(b); return; }
@@ -868,6 +885,7 @@
   function draw() {
     ctx.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.ox, view.dpr * view.oy);
     drawRoom();
+    if (G.L.rack) drawRack(G.L.rack);
     for (const b of G.L.parts) drawPart(b);
     drawStrings();
     if (G.L.chain) {   // a bike chain looped round two gears

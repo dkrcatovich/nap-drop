@@ -26,7 +26,7 @@ them with timing, chain reactions, a moving bed and decoys.
 | 13 | Uphill Pull | Place a board from the can's shelf up to the ledge, press Go, switch the magnet on to drag the can up, then off so it rolls into the seesaw tray | The magnet can drag the can up a slope but can't lift it; the short board is a decoy (too short, the can falls from too low) |
 | 14 | Catch and Drop | Cut the hippo: seesaw A throws the can into the weak magnet's reach, then switch the magnet off so the can drops into seesaw B's tray | The clam is too light; the books throw the can over the magnet onto the little hanging shelf |
 | 15 | Pulley Lift | Drop the clam and the books into the basket, wait for the lift to settle, knock out the gate | Books alone: too low (hits the tote); books plus hippo: too high (lands on the shelf) |
-| 16 | Ratchet Ramp | Tap the ratchet 3 to 5 times (5 degrees a notch), then Go | Fewer: too slow; more: clips the far side |
+| 16 | Ratchet Ramp | Tap the ratchet 3 to 6 times (5 degrees a notch; its gear pushes up a toothed post under the ramp), then Go | Fewer: too slow; more: clips the far side |
 | 17 | Runaway Cart | Put one brake mat on the table, then Go | No mat: too fast; a mat on the slope stops the cart |
 | 18 | Conveyor Belt | Run the belt left until the books fall off, then drop the can (magnet off) and run it right | The light books land in the tray first and barely launch her |
 | 19 | Paddle Wheel | Cut the bowling ball and one tennis ball over the chute | Bowling ball alone: not steep enough; everything: too steep; the left ball pushes against the ratchet |
